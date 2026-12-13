@@ -10,11 +10,11 @@
 
 ---
 
-## 一、单账号起步（一个网站管多个域名）
+## 一、从零部署（一个网站管多个域名）
 
 只需 **一个 Worker + 一个 D1**：
 
-1. 导入本仓库到 Cloudflare Workers，部署命令保持 **`npx wrangler deploy`**（自动建表，老版本无损升级保留旧邮件）。
+1. 导入本仓库到 Cloudflare Workers，部署命令保持 **`npx wrangler deploy`**（构建命令留空，首次部署自动建表并绑定 D1 与防爆破限流器）。
 2. 在 **设置 → 变量与机密** 中配置：
 
    | 配置 | 必填 | 内容 |
@@ -23,11 +23,21 @@
    | `ACCESS_KEY` | 是 | 访问密钥（不含空格），保存为 **Secret** |
 
 3. 将当前账号下每个收件域名的 **Email Routing → Catch-all → Send to a Worker** 全部指向该 Worker。
-4. 打开网址输入 `ACCESS_KEY` 即可使用。
+4. 打开网址输入 `ACCESS_KEY` 即可使用（建议在 **设置 → 域和路由** 绑定自定义访问域名）。
 
 ---
 
-## 二、多账号分布式扩容（子节点自动接入总控）
+## 二、旧版 v1 无损升级到新版 v2
+
+直接原地更新原有 Worker（**不要删旧 Worker**），已有邮件、D1 数据库、自定义域名与 Email Routing 规则均自动保留：
+
+1. 将本仓库最新 `main` 推送或重新绑定到原 Worker（**设置 → 构建 → Git 存储库**，确认生产分支为 `main`、部署命令为 `npx wrangler deploy`）。
+2. 升级上线后，首次访问或收信时会自动完成无损表结构迁移（清理旧触发器与冗余索引、给旧邮件回填 `domain` 字段），**无需手动执行 SQL**；旧变量 `MAIL_DOMAIN` 与 `ACCESS_KEY` 自动保留兼容。
+3. 如需扩展多域名或接入副账号，在 **设置 → 变量与机密** 中新增 `MAIL_DOMAINS`（逗号分隔全部域名）和 `CLUSTER_KEY`（Secret），再为新增的域名开启 Catch-all 指向原 Worker 即可。
+
+---
+
+## 三、多账号分布式扩容（子节点自动接入总控）
 
 每个 Cloudflare 账号建议托管 5～6 个域名，各自消耗独立的 D1 与 Worker 免费额度：
 
