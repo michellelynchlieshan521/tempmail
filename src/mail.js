@@ -3,6 +3,7 @@ import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { ensureDatabase } from "./database.js";
 
 export const RETENTION_MS = 24 * 60 * 60 * 1000;
+export const DEFAULT_MAX_MESSAGES = 10000;
 export const LIMITS = Object.freeze({
   rawBytes: 2 * 1024 * 1024,
   bodyBytes: 512 * 1024,
@@ -17,45 +18,90 @@ const imageTypes = new Set([
   "image/gif",
   "image/webp",
 ]);
+const domainPattern =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
 
-export function mailDomain(env) {
-  const domain = String(env.MAIL_DOMAIN || "")
+export function normalizeDomain(value) {
+  const domain = String(value || "")
     .trim()
     .toLowerCase();
-  if (
-    domain.length > 253 ||
-    !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/.test(
-      domain,
-    )
-  )
-    throw Error("MAIL_DOMAIN_NOT_CONFIGURED");
+  if (!domain || domain.length > 253 || !domainPattern.test(domain)) return "";
   return domain;
 }
 
-export function normalizeAddress(value, domain) {
+export function localDomains(env) {
+  const raw = [env.MAIL_DOMAINS, env.MAIL_DOMAIN]
+    .filter((item) => typeof item === "string" && item.trim())
+    .join(",");
+  if (!raw) return [];
+  const list = [];
+  const seen = new Set();
+  for (const part of raw.split(/[\s,;]+/)) {
+    if (!part) continue;
+    const domain = normalizeDomain(part);
+    if (!domain) throw new Error("MAIL_DOMAIN_NOT_CONFIGURED");
+    if (!seen.has(domain)) {
+      seen.add(domain);
+      list.push(domain);
+    }
+  }
+  return list;
+}
+
+export function mailDomain(env) {
+  const domains = localDomains(env);
+  if (!domains.length) throw new Error("MAIL_DOMAIN_NOT_CONFIGURED");
+  return domains[0];
+}
+
+export function saveImagesEnabled(env) {
+  const raw = String(env.SAVE_IMAGES || "")
+    .trim()
+    .toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
+}
+
+export function maxMessagesLimit(env) {
+  const parsed = Number(env.MAX_MESSAGES);
+  if (!Number.isInteger(parsed)) return DEFAULT_MAX_MESSAGES;
+  return Math.min(50000, Math.max(500, parsed));
+}
+
+export function normalizeAddress(value, allowedDomains) {
   const address = String(value || "")
     .trim()
     .toLowerCase();
   const at = address.lastIndexOf("@");
+  if (at < 1 || at > 64) return "";
+  const prefix = address.slice(0, at);
+  const domain = address.slice(at + 1);
+  const allowed =
+    typeof allowedDomains === "string"
+      ? domain === allowedDomains
+      : allowedDomains instanceof Set
+        ? allowedDomains.has(domain)
+        : Array.isArray(allowedDomains)
+          ? allowedDomains.includes(domain)
+          : false;
+  if (!allowed || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(prefix)) return "";
   if (
-    at < 1 ||
-    at > 64 ||
-    address.slice(at + 1) !== domain ||
-    !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(address.slice(0, at))
-  )
-    return "";
-  if (
-    address.startsWith(".") ||
-    address[at - 1] === "." ||
-    address.slice(0, at).includes("..")
+    prefix.startsWith(".") ||
+    prefix.endsWith(".") ||
+    prefix.includes("..")
   )
     return "";
   return address;
 }
 
+export function addressDomain(address) {
+  const at = String(address || "").lastIndexOf("@");
+  return at > 0 ? String(address).slice(at + 1).toLowerCase() : "";
+}
+
 export function extractCode(subject, text) {
   const source = `${subject}\n${text}`;
-  const input = source.slice(0, 12000)
+  const input = source
+    .slice(0, 12000)
     .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, (url) => " ".repeat(url.length))
     .replace(/\b(\d{3})[ \u00a0-](\d{3})\b/g, "$1$2");
   const labels = input.matchAll(
@@ -72,15 +118,29 @@ export function extractCode(subject, text) {
     const before = head.match(
       /(?:^|[^a-z0-9_-])([a-z0-9]+(?:[-_][a-z0-9]+)*)(\s+is\s+(?:(?:your|the)\s+)?(?:[a-z]+\s+){0,3}|\s*(?:是|为)(?:您|你)?的?\s*)?[\s”"'）)】:-]*$/i,
     );
-    for (const [match, preceding] of [[after, false], [before, true]]) {
+    for (const [match, preceding] of [
+      [after, false],
+      [before, true],
+    ]) {
       if (!match) continue;
-      if (!preceding && source.length > 12000 && match[0].length === tail.length) continue;
+      if (!preceding && source.length > 12000 && match[0].length === tail.length)
+        continue;
       const code = match[1];
       if (!/\d/.test(code)) {
         // 字母码依靠明确句式或独立的码值，避免把操作提示当成验证码。
         if (preceding) {
-          if (!match[2] && (!/\r?\n[\t ]*$/.test(head) || head.trim().split(/\r?\n/).at(-1).trim() !== code)) continue;
-        } else if (!/^[\t ”"'）)】]*(?:[。！？；，、]|[,.!?;](?:\s|$)|\r?\n|$)/.test(tail.slice(match[0].length))) continue;
+          if (
+            !match[2] &&
+            (!/\r?\n[\t ]*$/.test(head) ||
+              head.trim().split(/\r?\n/).at(-1).trim() !== code)
+          )
+            continue;
+        } else if (
+          !/^[\t ”"'）)】]*(?:[。！？；，、]|[,.!?;](?:\s|$)|\r?\n|$)/.test(
+            tail.slice(match[0].length),
+          )
+        )
+          continue;
       }
       candidates.add(code);
     }
@@ -89,27 +149,56 @@ export function extractCode(subject, text) {
 }
 
 export async function extractLinks(html, text) {
-  const found = [], links = new Map();
+  const found = [],
+    links = new Map();
   let current;
-  if (html) await new HTMLRewriter().on("a[href]", {
-    element(element) {
-      const link = { url: decodeHTMLAttribute(element.getAttribute("href") || ""), text: "" };
-      found.push(link);
-      current = link;
-      element.onEndTag(() => { if (current === link) current = null; });
-    },
-    text(chunk) { if (current) current.text += chunk.text; },
-  }).transform(new Response(html)).text();
-  for (const match of String(text || "").matchAll(/https?:\/\/[^\s<>"'\u3000]+/gi))
-    found.push({ url: match[0].replace(/[.,;!?，。；！？、)）\]}】]+$/g, ""), text: "" });
+  if (html && typeof HTMLRewriter === "function") {
+    await new HTMLRewriter()
+      .on("a[href]", {
+        element(element) {
+          const link = {
+            url: decodeHTMLAttribute(element.getAttribute("href") || ""),
+            text: "",
+          };
+          found.push(link);
+          current = link;
+          element.onEndTag(() => {
+            if (current === link) current = null;
+          });
+        },
+        text(chunk) {
+          if (current) current.text += chunk.text;
+        },
+      })
+      .transform(new Response(html))
+      .text();
+  } else if (html) {
+    for (const match of String(html).matchAll(
+      /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))[^>]*>([\s\S]*?)<\/a>/gi,
+    )) {
+      found.push({
+        url: decodeHTMLAttribute(match[1] ?? match[2] ?? match[3] ?? ""),
+        text: match[4].replace(/<[^>]+>/g, " "),
+      });
+    }
+  }
+  for (const match of String(text || "").matchAll(
+    /https?:\/\/[^\s<>"'\u3000]+/gi,
+  ))
+    found.push({
+      url: match[0].replace(/[.,;!?，。；！？、)）\]}】]+$/g, ""),
+      text: "",
+    });
   for (const link of found) {
     try {
       const url = new URL(link.url);
       if (url.protocol !== "https:" && url.protocol !== "http:") continue;
       const label = decodeHTML(link.text).replace(/\s+/g, " ").trim();
-      if (!links.has(url.href) || label && !links.get(url.href).text)
+      if (!links.has(url.href) || (label && !links.get(url.href).text))
         links.set(url.href, { url: url.href, text: label });
-    } catch { /* 非绝对网页链接不作为验证入口。 */ }
+    } catch {
+      /* 非绝对网页链接不作为验证入口。 */
+    }
   }
   return [...links.values()];
 }
@@ -118,45 +207,71 @@ async function readHtml(html) {
   let text = "",
     hidden = false;
   const images = new Set();
-  await new HTMLRewriter()
-    .on("script,style", {
-      element(element) {
-        hidden = true;
-        element.onEndTag(() => {
-          hidden = false;
-        });
-      },
-    })
-    .on("br,hr,p,div,tr,td,th,li,h1,h2,h3,section,blockquote", {
-      element(element) {
-        text += "\n";
-        if (!["br", "hr"].includes(element.tagName))
+  if (typeof HTMLRewriter === "function") {
+    await new HTMLRewriter()
+      .on("script,style", {
+        element(element) {
+          hidden = true;
           element.onEndTag(() => {
-            text += "\n";
+            hidden = false;
           });
-      },
-    })
-    .on("img[src]", {
-      element(element) {
-        const src = decodeHTMLAttribute(element.getAttribute("src") || "");
-        if (/^cid:/i.test(src)) {
-          const id = src.slice(4).replace(/^<|>$/g, "");
-          try {
-            images.add(decodeURIComponent(id));
-          } catch {
-            images.add(id);
+        },
+      })
+      .on("br,hr,p,div,tr,td,th,li,h1,h2,h3,section,blockquote", {
+        element(element) {
+          text += "\n";
+          if (!["br", "hr"].includes(element.tagName))
+            element.onEndTag(() => {
+              text += "\n";
+            });
+        },
+      })
+      .on("img[src]", {
+        element(element) {
+          const src = decodeHTMLAttribute(element.getAttribute("src") || "");
+          if (/^cid:/i.test(src)) {
+            const id = src.slice(4).replace(/^<|>$/g, "");
+            try {
+              images.add(decodeURIComponent(id));
+            } catch {
+              images.add(id);
+            }
           }
+        },
+      })
+      .onDocument({
+        text(chunk) {
+          if (!hidden) text += chunk.text;
+        },
+      })
+      .transform(new Response(html))
+      .text();
+  } else {
+    for (const match of String(html).matchAll(
+      /<img\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi,
+    )) {
+      const src = decodeHTMLAttribute(match[1] ?? match[2] ?? match[3] ?? "");
+      if (/^cid:/i.test(src)) {
+        const id = src.slice(4).replace(/^<|>$/g, "");
+        try {
+          images.add(decodeURIComponent(id));
+        } catch {
+          images.add(id);
         }
-      },
-    })
-    .onDocument({
-      text(chunk) {
-        if (!hidden) text += chunk.text;
-      },
-    })
-    .transform(new Response(html))
-    .text();
-  return { text: decodeHTML(text).replace(/[^\S\r\n]+/g, " ").replace(/ *[\r\n]+ */g, "\n").trim(), images };
+      }
+    }
+    text = String(html)
+      .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<\/?(?:br|hr|p|div|tr|td|th|li|h[1-6]|section|blockquote)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " ");
+  }
+  return {
+    text: decodeHTML(text)
+      .replace(/[^\S\r\n]+/g, " ")
+      .replace(/ *[\r\n]+ */g, "\n")
+      .trim(),
+    images,
+  };
 }
 
 async function readRaw(message) {
@@ -190,19 +305,42 @@ async function readRaw(message) {
   return result;
 }
 
-export async function cleanup(db, now = Date.now()) {
-  return db
-    .prepare("DELETE FROM messages WHERE expires_at <= ?")
-    .bind(now)
+export async function cleanup(
+  db,
+  now = Date.now(),
+  maxMessages = DEFAULT_MAX_MESSAGES,
+) {
+  const cutoff = now - RETENTION_MS;
+  await db
+    .prepare("DELETE FROM messages WHERE received_at <= ?")
+    .bind(cutoff)
     .run();
+  if (Number.isInteger(maxMessages) && maxMessages > 0) {
+    const boundary = await db
+      .prepare(
+        "SELECT received_at, id FROM messages ORDER BY received_at DESC, id DESC LIMIT 1 OFFSET ?",
+      )
+      .bind(maxMessages)
+      .first();
+    if (boundary) {
+      await db
+        .prepare(
+          "DELETE FROM messages WHERE received_at < ? OR (received_at = ? AND id <= ?)",
+        )
+        .bind(boundary.received_at, boundary.received_at, boundary.id)
+        .run();
+    }
+  }
 }
 
 export async function receive(message, env) {
-  const address = normalizeAddress(message.to, mailDomain(env));
+  const domains = localDomains(env);
+  const address = normalizeAddress(message.to, domains);
   if (!address) {
     message.setReject("Recipient domain is not served here");
     return;
   }
+  const domain = addressDomain(address);
   await ensureDatabase(env.DB);
   const receivedAt = Date.now(),
     id = crypto.randomUUID(),
@@ -259,18 +397,23 @@ export async function receive(message, env) {
     status = "too_large";
   }
   const codeText =
-    html && content.text !== text
+    html && content && content.text !== text
       ? `${text.slice(0, 5500)}\n${content.text.slice(0, 5500)}`
       : text;
   const code = extractCode(subject, codeText);
   const preview = text.replace(/\s+/g, " ").trim().slice(0, 240);
+  const storeImages = saveImagesEnabled(env);
   const images = [];
   let imageBytes = 0,
     omittedImages = 0;
   for (const attachment of parsed?.attachments || []) {
-    if (!attachment.contentId || !html) continue;
+    if (!attachment.contentId || !html || !content) continue;
     const contentId = attachment.contentId.replace(/^<|>$/g, "");
     if (!content.images.has(contentId)) continue;
+    if (!storeImages) {
+      omittedImages++;
+      continue;
+    }
     const data =
       attachment.content instanceof ArrayBuffer
         ? new Uint8Array(attachment.content)
@@ -311,12 +454,13 @@ export async function receive(message, env) {
     ).byteLength +
     imageBytes +
     1024;
-  const insert = () =>
-    env.DB.batch([
+  const insert = () => {
+    const statements = [
       env.DB.prepare(
-        "INSERT INTO messages (id,address,from_address,from_name,subject,code,text,html,preview,status,received_at,expires_at,storage_bytes,omitted_images) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO messages (id,domain,address,from_address,from_name,subject,code,text,html,preview,status,received_at,expires_at,storage_bytes,omitted_images) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       ).bind(
         id,
+        domain,
         address,
         from,
         name,
@@ -336,12 +480,18 @@ export async function receive(message, env) {
           "INSERT INTO images (id,message_id,content_id,content_type,data) VALUES (?,?,?,?,?)",
         ).bind(image.id, id, image.contentId, image.type, image.data),
       ),
-    ]);
+    ];
+    return statements.length === 1
+      ? statements[0].run()
+      : env.DB.batch(statements);
+  };
   try {
     await insert();
   } catch (error) {
-    if (!String(error.message).includes("MAILBOX_FULL")) throw error;
-    await cleanup(env.DB);
+    if (!/SQLITE_FULL|database or disk is full|MAILBOX_FULL/i.test(String(error.message)))
+      throw error;
+    const cap = maxMessagesLimit(env);
+    await cleanup(env.DB, receivedAt, Math.max(200, Math.floor(cap * 0.8)));
     await insert();
   }
 }

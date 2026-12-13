@@ -9,5 +9,4 @@ dist/
 !.env.example
 .DS_Store
 coverage/
-test/
 审核记录.md

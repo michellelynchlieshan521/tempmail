@@ -1,12 +1,7 @@
-const schema = [
-  `CREATE TABLE IF NOT EXISTS mailbox_usage (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    bytes INTEGER NOT NULL DEFAULT 0,
-    messages INTEGER NOT NULL DEFAULT 0
-  )`,
-  "INSERT OR IGNORE INTO mailbox_usage (id) VALUES (1)",
+const baseSchema = [
   `CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY,
+    domain TEXT NOT NULL DEFAULT '',
     address TEXT NOT NULL,
     from_address TEXT NOT NULL,
     from_name TEXT NOT NULL,
@@ -21,9 +16,6 @@ const schema = [
     expires_at INTEGER NOT NULL,
     storage_bytes INTEGER NOT NULL
   )`,
-  "CREATE INDEX IF NOT EXISTS messages_recent ON messages (received_at DESC, id DESC)",
-  "CREATE INDEX IF NOT EXISTS messages_address_recent ON messages (address, received_at DESC, id DESC)",
-  "CREATE INDEX IF NOT EXISTS messages_expiry ON messages (expires_at)",
   `CREATE TABLE IF NOT EXISTS images (
     id TEXT PRIMARY KEY,
     message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -31,30 +23,66 @@ const schema = [
     content_type TEXT NOT NULL,
     data BLOB NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS nodes (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    api_key TEXT NOT NULL,
+    domains TEXT NOT NULL DEFAULT '[]',
+    last_seen_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0
+  )`,
+  // 移除旧版写入放大较高的触发器与冗余索引，改为定时清理与超量淘汰。
+  "DROP TRIGGER IF EXISTS messages_capacity",
+  "DROP TRIGGER IF EXISTS messages_added",
+  "DROP TRIGGER IF EXISTS messages_removed",
+  "DROP INDEX IF EXISTS messages_expiry",
+  "DROP TABLE IF EXISTS mailbox_usage",
+];
+
+const indexSchema = [
+  "CREATE INDEX IF NOT EXISTS messages_recent ON messages (received_at DESC, id DESC)",
+  "CREATE INDEX IF NOT EXISTS messages_address_recent ON messages (address, received_at DESC, id DESC)",
+  "CREATE INDEX IF NOT EXISTS messages_domain_recent ON messages (domain, received_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS images_message ON images (message_id)",
-  // 容量检查与计数随邮件写入同一事务，不扫描全部邮件。
-  `CREATE TRIGGER IF NOT EXISTS messages_capacity BEFORE INSERT ON messages
-  BEGIN
-    SELECT CASE WHEN (SELECT messages >= 5000 OR bytes + NEW.storage_bytes > 104857600 FROM mailbox_usage WHERE id = 1)
-      THEN RAISE(ABORT, 'MAILBOX_FULL') END;
-  END`,
-  `CREATE TRIGGER IF NOT EXISTS messages_added AFTER INSERT ON messages
-  BEGIN
-    UPDATE mailbox_usage SET bytes = bytes + NEW.storage_bytes, messages = messages + 1 WHERE id = 1;
-  END`,
-  `CREATE TRIGGER IF NOT EXISTS messages_removed AFTER DELETE ON messages
-  BEGIN
-    UPDATE mailbox_usage SET bytes = bytes - OLD.storage_bytes, messages = messages - 1 WHERE id = 1;
-  END`,
 ];
 
 const initialized = new WeakMap();
+
+async function migrate(db) {
+  await db.batch(baseSchema.map((sql) => db.prepare(sql)));
+
+  // 兼容 v1 老库：补全 messages.domain 并回填已有邮件
+  const msgInfo = await db.prepare("PRAGMA table_info(messages)").all();
+  if (!(msgInfo.results || []).some((col) => col.name === "domain")) {
+    await db
+      .prepare("ALTER TABLE messages ADD COLUMN domain TEXT NOT NULL DEFAULT ''")
+      .run();
+    await db
+      .prepare(
+        "UPDATE messages SET domain = lower(substr(address, instr(address, '@') + 1)) WHERE domain = '' AND instr(address, '@') > 0",
+      )
+      .run();
+  }
+
+  // 兼容旧版 nodes 表：确保 last_seen_at 字段存在
+  const nodeInfo = await db.prepare("PRAGMA table_info(nodes)").all();
+  if (!(nodeInfo.results || []).some((col) => col.name === "last_seen_at")) {
+    await db
+      .prepare("ALTER TABLE nodes ADD COLUMN last_seen_at INTEGER NOT NULL DEFAULT 0")
+      .run();
+    await db
+      .prepare("UPDATE nodes SET last_seen_at = updated_at WHERE last_seen_at = 0")
+      .run();
+  }
+
+  await db.batch(indexSchema.map((sql) => db.prepare(sql)));
+}
 
 export function ensureDatabase(db) {
   if (!db) throw new Error("DATABASE_NOT_BOUND");
   let ready = initialized.get(db);
   if (!ready) {
-    ready = db.batch(schema.map((sql) => db.prepare(sql))).catch((error) => {
+    ready = migrate(db).catch((error) => {
       initialized.delete(db);
       throw error;
     });

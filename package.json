@@ -1,6 +1,6 @@
 {
   "name": "temporary-mail",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -11,7 +11,8 @@
     "build": "node scripts/build.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "wrangler deploy --dry-run"
+    "check": "wrangler deploy --dry-run",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "entities": "9.0.0",
@@ -22,14 +23,14 @@
   },
   "cloudflare": {
     "bindings": {
-      "MAIL_DOMAIN": {
-        "description": "接收临时邮件的域名，例如 example.com。域名须已接入你自己的 Cloudflare 账号。"
+      "MAIL_DOMAINS": {
+        "description": "接收临时邮件的域名列表，多个域名用逗号分隔，例如 a.com,b.com。域名须已接入当前 Cloudflare 账号。"
       },
       "ACCESS_KEY": {
         "description": "自定义访问密钥，使用不含空格的英文字母、数字或符号。保存为 Cloudflare Secret，不要提交到 GitHub。"
       },
       "DB": {
-        "description": "保存 24 小时内的邮件及正文图片，部署时自动创建。"
+        "description": "保存 24 小时内的邮件及总控节点配置，部署时自动创建。"
       }
     }
   }
