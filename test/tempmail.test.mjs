@@ -683,6 +683,7 @@ test("纯总控模式（HUB_MODE=1）、前端脚本语法检查与验证码提�
   assert.ok(!html.includes("nodesPage"), "前端不应包含任何后台节点管理页");
   assert.ok(!html.includes("introCover"), "不应使用阻塞全屏开屏遮罩");
   assert.ok(html.includes('id="waitLabel"') && html.includes('id="alertDialog"'), "应具备带文案加载弹窗与故障提示弹窗");
+  assert.ok(html.includes("tempmail_session_key") && !html.includes("localStorage"), "应仅在当前标签页 sessionStorage 记住密钥，不落盘 localStorage");
 
   const apiDoc = await readFile(new URL("../API.md", import.meta.url), "utf8");
   assert.ok(apiDoc.includes("/api/status") && apiDoc.includes("degradedDomains") && apiDoc.includes("/llms.txt"));

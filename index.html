@@ -347,7 +347,7 @@
   </svg>
 
   <main id="pageContent">
-    <section class="login" id="login" aria-labelledby="loginTitle">
+    <section class="login" id="login" aria-labelledby="loginTitle" hidden>
       <div class="login-content">
         <svg class="mail-logo" id="loginLogo" viewBox="0 0 208 82" role="img" aria-label="mail"><path id="loginStroke" d="M15 61C19 54 23 35 29 33C37 30 25 60 29 62C31 64 40 33 49 33C60 33 44 62 51 63C57 64 62 32 72 33C83 34 67 63 78 63C88 64 90 37 105 34C119 30 125 35 119 49C112 65 98 69 94 58C90 46 107 31 118 34C125 37 114 61 125 63C135 65 141 42 145 33C147 29 136 60 144 63C158 69 182 16 176 13C166 7 153 45 160 58C166 70 181 64 188 56"/><path class="write-dot" d="M147 17h.1"/></svg>
         <h1 id="loginTitle">临时邮箱</h1>
@@ -940,7 +940,13 @@
     function showReader(){$('readerView').hidden=false;$('readerEmpty').hidden=true;layoutReader();}
     function closeReader(){state.readerSequence++;state.readerController?.abort();state.readerController=null;state.selectedId='';state.detail=null;state.remoteImages=false;if($('readerDialog').open)$('readerDialog').close();$('readerView').hidden=true;$('readerEmpty').hidden=false;$('readerPrompt').textContent='选择一封邮件';$('readerContent').replaceChildren();$('mailList').querySelector('.is-selected')?.classList.remove('is-selected');}
 
+    const SESSION_KEY_STORAGE='tempmail_session_key';
+    function getSavedKey(){try{return (sessionStorage.getItem(SESSION_KEY_STORAGE)||'').trim();}catch{return '';}}
+    function saveSessionKey(key){try{if(key)sessionStorage.setItem(SESSION_KEY_STORAGE,key);}catch{}}
+    function clearSessionKey(){try{sessionStorage.removeItem(SESSION_KEY_STORAGE);}catch{}}
+
     function logout(message=''){
+      clearSessionKey();
       closeMenus(false);closeAlert();++state.epoch;++pageSequence;pageAnimation?.cancel();pageAnimation=null;clearInterval(state.expiryTimer);state.connectController?.abort();stopPolling();cancelList();closeReader();clearWaits();
       if($('deleteDialog').open)$('deleteDialog').close();
       Object.assign(state,{key:'',page:'inbox',domains:[],genPrefix:'',genDomain:'',scope:{type:'all'},query:'',searchMode:'address',rows:[],cursor:null,deleteTarget:null,offset:0,notifiedDegradedKey:'',notifiedOffline:false});
@@ -948,13 +954,20 @@
       updatePageButton();$('app').hidden=true;$('login').hidden=false;$('accessKey').value='';$('accessKey').type='password';$('showKey').setAttribute('aria-pressed','false');$('showKey').setAttribute('aria-label','显示密钥');validating(false);$('searchInput').value='';$('mailList').replaceChildren();$('deleteSubject').textContent='';updateDegraded([]);$('toast').classList.remove('visible');error();loginError(message);window.scrollTo(0,0);$('accessKey').focus({preventScroll:true});
     }
 
-    async function connect(event){
-      event.preventDefault();const key=$('accessKey').value.trim();if(!key||connecting||Date.now()<state.retryAt)return;
+    async function authenticate(key,{resuming=false}={}){
+      if(!key||connecting||Date.now()<state.retryAt)return;
       const epoch=++state.epoch;state.connectController?.abort();const controller=new AbortController();state.connectController=controller;state.key=key;validating(true);loginError();
-      const endWait=beginWait({signal:controller.signal,delay:300,label:'正在验证访问密钥…',detail:'连接服务端并同步可用域名',onCancel:()=>controller.abort()});
+      const endWait=beginWait({
+        signal:controller.signal,
+        delay:300,
+        label:resuming?'正在恢复会话…':'正在验证访问密钥…',
+        detail:'连接服务端并同步可用域名',
+        onCancel:()=>controller.abort()
+      });
       try{
         const status=await api('/api/status',{signal:controller.signal});
         if(epoch!==state.epoch)return;
+        saveSessionKey(key);
         state.scope={type:'all'};state.query='';state.searchMode='address';
         state.offset=Number.isFinite(status.serverTime)?status.serverTime-Date.now():0;
         state.domains=[];state.genDomain='';state.genPrefix='';
@@ -968,15 +981,28 @@
         if(['/api-docs','/api-docs.html'].includes(location.pathname)||location.hash==='#api')switchPage('api',false);
       }catch(failure){
         if(epoch!==state.epoch)return;state.key='';endWait();validating(false);
+        if(resuming)$('login').hidden=false;
+        if(failure.status===401)clearSessionKey();
         if(failure.name!=='AbortError'){
-          loginError(failure.message);
+          const msg=resuming&&failure.status===401?'密钥已失效，请重新输入。':failure.message;
+          loginError(msg);
           if(failure.status!==401&&failure.status!==429){
-            showAlert({title:'无法连接邮箱服务',message:failure.message,kind:'error',retry:()=>$('keyForm').requestSubmit()});
+            showAlert({
+              title:resuming?'恢复会话失败':'无法连接邮箱服务',
+              message:msg,
+              kind:'error',
+              retry:()=>resuming?authenticate(key,{resuming:true}):$('keyForm').requestSubmit()
+            });
           }
         }
         if(failure.status===429&&failure.retryAfter>0){state.retryAt=Date.now()+failure.retryAfter*1000;clearTimeout(state.retryTimer);state.retryTimer=setTimeout(()=>{state.retryAt=0;syncKey();loginError();},failure.retryAfter*1000);syncKey();}
         if(!$('login').hidden&&!$('alertDialog').open)$('accessKey').focus();
       }finally{endWait();if(state.connectController===controller){state.connectController=null;validating(false);}}
+    }
+
+    function connect(event){
+      event.preventDefault();
+      authenticate($('accessKey').value.trim(),{resuming:false});
     }
 
     function dateLabel(timestamp){
@@ -1288,7 +1314,10 @@
     window.addEventListener('online',()=>{if(!$('app').hidden){closeAlert();refresh();}});
     window.addEventListener('pagehide',()=>{stopPolling();cancelList();state.readerController?.abort();state.connectController?.abort();clearWaits();});
     desktop.addEventListener('change',layoutReader);
-    layoutReader();playLogoIntro();
+    layoutReader();
+    const savedKey=getSavedKey();
+    if(savedKey){authenticate(savedKey,{resuming:true});}
+    else{$('login').hidden=false;playLogoIntro();}
   })();
   </script>
 </body>
