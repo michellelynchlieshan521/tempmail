@@ -1,4 +1,5 @@
 import { HttpError, invalid } from "./errors.js";
+import { ensureDatabase } from "./database.js";
 import { localDomains, normalizeDomain } from "./mail.js";
 
 export const HOP_HEADER = "X-Mail-Hop";
@@ -254,6 +255,91 @@ export function isChildConfigured(env) {
   );
 }
 
+export async function buildSelfPeerRecord(env, requestUrl = null) {
+  const rawNodeUrl = String(env.NODE_URL || "").trim();
+  if (!rawNodeUrl || typeof env.ACCESS_KEY !== "string" || !/^[\x21-\x7e]+$/.test(env.ACCESS_KEY))
+    return null;
+  const domains = localDomains(env);
+  if (!domains.length) return null;
+  try {
+    const allowLocal =
+      Boolean(requestUrl && isLocalHost(new URL(requestUrl).hostname)) ||
+      rawNodeUrl.startsWith("http://localhost") ||
+      rawNodeUrl.startsWith("http://127.0.0.1");
+    const nodeUrl = validateNodeUrl(rawNodeUrl, null, { allowLocal });
+    const id = await stableNodeId(nodeUrl, env.NODE_ID);
+    return { id, url: nodeUrl, apiKey: env.ACCESS_KEY, domains };
+  } catch {
+    return null;
+  }
+}
+
+async function syncReceivedPeers(env, peers, selfId, selfUrl, requestUrl, now) {
+  if (!Array.isArray(peers) || !peers.length || !env.DB) return;
+  await ensureDatabase(env.DB);
+  const allowLocal =
+    Boolean(requestUrl && isLocalHost(new URL(requestUrl).hostname)) ||
+    String(selfUrl || "").startsWith("http://localhost") ||
+    String(selfUrl || "").startsWith("http://127.0.0.1");
+  for (const peer of peers) {
+    if (!peer || typeof peer !== "object") continue;
+    try {
+      const id = validateNodeId(peer.id);
+      const url = validateNodeUrl(peer.url, selfUrl, { allowLocal });
+      if (id === selfId || url === selfUrl) continue;
+      const apiKey = validateNodeKey(peer.apiKey ?? peer.key);
+      const domains = sanitizeDomains(peer.domains);
+      if (!domains.length) continue;
+      const seenAt =
+        Number.isFinite(Number(peer.lastSeenAt)) && Number(peer.lastSeenAt) > 0
+          ? Math.min(now, Number(peer.lastSeenAt))
+          : now;
+      await upsertClusterNode(env, { id, url, apiKey, domains, now: seenAt });
+    } catch {
+      /* 忽略无效节点记录 */
+    }
+  }
+}
+
+async function postRegistrationTo(targetUrl, payload, cKey, env) {
+  const fetcher = getFetcher(env);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REGISTER_TIMEOUT_MS);
+  try {
+    const response = await fetcher(`${targetUrl}/api/cluster/register`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${cKey}`,
+        "Content-Type": "application/json",
+        [HOP_HEADER]: "1",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (response.status >= 300 && response.status < 400)
+      throw new Error("HUB_REDIRECT_BLOCKED");
+    if (!response.ok) {
+      let msg = `HTTP ${response.status}`;
+      try {
+        const err = await response.json();
+        if (err?.error?.message) msg = err.error.message;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(msg);
+    }
+    try {
+      return await response.json();
+    } catch {
+      return { ok: true };
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function registerWithHub(
   env,
   { force = false, requestUrl = null, manual = false } = {},
@@ -294,34 +380,11 @@ export async function registerWithHub(
     return { configured: true, ok: true, skipped: true, id, domains };
   }
 
-  const fetcher = getFetcher(env);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REGISTER_TIMEOUT_MS);
+  const payload = { id, url: nodeUrl, apiKey: key, domains };
   try {
-    const response = await fetcher(`${hubUrl}/api/cluster/register`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${cKey}`,
-        "Content-Type": "application/json",
-        [HOP_HEADER]: "1",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({ id, url: nodeUrl, apiKey: key, domains }),
-      redirect: "manual",
-      signal: controller.signal,
-    });
-    if (response.status >= 300 && response.status < 400) {
-      throw new Error("HUB_REDIRECT_BLOCKED");
-    }
-    if (!response.ok) {
-      let msg = `HTTP ${response.status}`;
-      try {
-        const err = await response.json();
-        if (err?.error?.message) msg = err.error.message;
-      } catch {
-        /* ignore */
-      }
-      throw new Error(msg);
+    const data = await postRegistrationTo(hubUrl, payload, cKey, env);
+    if (Array.isArray(data?.peers) && data.peers.length) {
+      await syncReceivedPeers(env, data.peers, id, nodeUrl, requestUrl, Date.now());
     }
     lastRegistration = { fingerprint, at: Date.now(), error: "" };
     return {
@@ -331,17 +394,49 @@ export async function registerWithHub(
       domains,
       registeredAt: lastRegistration.at,
     };
-  } catch (error) {
-    const msg = String(error?.message || "连接总控失败");
+  } catch (primaryError) {
+    // 种子总控暂时不可达时，自动尝试向本地已知的其他节点续命心跳，保持集群其余节点互控不掉线
+    let fallbackOk = false;
+    if (env.DB) {
+      try {
+        const peers = await loadActiveNodes(env, nodeUrl, now);
+        const candidates = peers
+          .filter((p) => p.url !== hubUrl && p.url !== nodeUrl)
+          .slice(0, 2);
+        for (const peer of candidates) {
+          try {
+            const data = await postRegistrationTo(peer.url, payload, cKey, env);
+            if (Array.isArray(data?.peers) && data.peers.length) {
+              await syncReceivedPeers(env, data.peers, id, nodeUrl, requestUrl, Date.now());
+            }
+            fallbackOk = true;
+          } catch {
+            /* 尝试下一个备用节点 */
+          }
+        }
+      } catch {
+        /* 忽略备用表读取错误 */
+      }
+    }
+    const msg = String(primaryError?.message || "连接总控失败");
     console.error("hub_register_failed", msg);
-    lastRegistration = { ...lastRegistration, error: msg };
+    lastRegistration = { ...lastRegistration, error: fallbackOk ? "" : msg };
+    if (fallbackOk) {
+      lastRegistration.at = Date.now();
+      return {
+        configured: true,
+        ok: true,
+        fallback: true,
+        id,
+        domains,
+        registeredAt: lastRegistration.at,
+      };
+    }
     return {
       configured: true,
       ok: false,
       error: msg,
     };
-  } finally {
-    clearTimeout(timer);
   }
 }
 

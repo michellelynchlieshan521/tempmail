@@ -759,3 +759,89 @@ test("子节点安全与边界保护：空密钥不误认证、错误 HUB_URL �
   );
   assert.equal(migratedRes.status, 200);
 });
+
+test("种子自动扩散：3 个账号仅新账号填 1 个 HUB_URL 即全员互为主控，种子宕机后其余节点仍互联续命", async () => {
+  resetNodeCaches();
+  const dbA = createD1();
+  const dbB = createD1();
+  const dbC = createD1();
+  let seedDown = false;
+
+  const envA = {
+    DB: dbA,
+    MAIL_DOMAIN: "a1.com",
+    MAIL_DOMAIN_1: "a2.com",
+    ACCESS_KEY: "key-a",
+    CLUSTER_KEY: "mesh-key",
+    NODE_ID: "na",
+    NODE_URL: "https://a.example.com",
+    // 种子账号 A 不填 HUB_URL！
+    AUTH_LIMITER: createLimiter(50),
+  };
+  const envB = {
+    DB: dbB,
+    MAIL_DOMAIN: "b1.com",
+    MAIL_DOMAIN_1: "b2.com",
+    ACCESS_KEY: "key-b",
+    CLUSTER_KEY: "mesh-key",
+    NODE_ID: "nb",
+    NODE_URL: "https://b.example.com",
+    HUB_URL: "https://a.example.com", // 只填 1 个种子地址
+    AUTH_LIMITER: createLimiter(50),
+  };
+  const envC = {
+    DB: dbC,
+    MAIL_DOMAIN: "c1.com",
+    MAIL_DOMAIN_1: "c2.com",
+    ACCESS_KEY: "key-c",
+    CLUSTER_KEY: "mesh-key",
+    NODE_ID: "nc",
+    NODE_URL: "https://c.example.com",
+    HUB_URL: "https://a.example.com", // 只填 1 个种子地址
+    AUTH_LIMITER: createLimiter(50),
+  };
+
+  const meshFetch = async (url, init = {}) => {
+    const origin = new URL(url).origin;
+    if (origin === "https://a.example.com") {
+      if (seedDown) throw new TypeError("seed offline");
+      return worker.fetch(new Request(url, init), envA);
+    }
+    if (origin === "https://b.example.com")
+      return worker.fetch(new Request(url, init), envB);
+    if (origin === "https://c.example.com")
+      return worker.fetch(new Request(url, init), envC);
+    throw new TypeError("unknown peer");
+  };
+  envA.__fetch = meshFetch;
+  envB.__fetch = meshFetch;
+  envC.__fetch = meshFetch;
+
+  // B 先向种子 A 报到，C 再向种子 A 报到，B 随后正常心跳一次
+  await worker.scheduled({}, envB);
+  await worker.scheduled({}, envC);
+  await worker.scheduled({}, envB);
+
+  // 验证 A、B、C 三个账号全部自动掌握全部 6 个域名（全员互为主控！）
+  const statusA = await (await worker.fetch(authReq("https://a.example.com/api/status", "key-a"), envA)).json();
+  const statusB = await (await worker.fetch(authReq("https://b.example.com/api/status", "key-b"), envB)).json();
+  const statusC = await (await worker.fetch(authReq("https://c.example.com/api/status", "key-c"), envC)).json();
+  assert.deepEqual([...statusA.domains].sort(), ["a1.com", "a2.com", "b1.com", "b2.com", "c1.com", "c2.com"]);
+  assert.deepEqual([...statusB.domains].sort(), ["a1.com", "a2.com", "b1.com", "b2.com", "c1.com", "c2.com"]);
+  assert.deepEqual([...statusC.domains].sort(), ["a1.com", "a2.com", "b1.com", "b2.com", "c1.com", "c2.com"]);
+
+  // 往 C 发一封邮件，从 B 直接查到（不经过 A）
+  await worker.email(makeRawEmail({ to: "u@c1.com", text: "OTP 889900" }), envC);
+  const fromB = await (await worker.fetch(authReq("https://b.example.com/api/messages?domain=c1.com", "key-b"), envB)).json();
+  assert.equal(fromB.messages.length, 1);
+  assert.equal(fromB.messages[0].code, "889900");
+
+  // 种子账号 A 彻底宕机后：C 触发心跳自动走备用节点 B 续命，且 B 依然能查到 C 的邮件！
+  seedDown = true;
+  await worker.scheduled({}, envC);
+  const fromBAfterSeedDown = await (
+    await worker.fetch(authReq("https://b.example.com/api/messages?domain=c1.com", "key-b"), envB)
+  ).json();
+  assert.equal(fromBAfterSeedDown.messages.length, 1);
+  assert.equal(fromBAfterSeedDown.messages[0].address, "u@c1.com");
+});

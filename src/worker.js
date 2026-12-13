@@ -25,6 +25,7 @@ import {
   sanitizeDomains,
   isChildConfigured,
   getHubRegistrationState,
+  buildSelfPeerRecord,
   registerWithHub,
   loadActiveNodes,
   upsertClusterNode,
@@ -353,12 +354,30 @@ async function handleClusterRegister(request, env, now) {
     domains,
     now,
   });
+  // 种子节点自动扩散：把集群内其他活跃节点（含本机自身）同步返回给报到的子节点，实现单 HUB_URL 即可全员互控
+  const activePeers = await loadActiveNodes(env, request.url, now);
+  const peers = [];
+  const selfPeer = await buildSelfPeerRecord(env, request.url);
+  if (selfPeer && selfPeer.id !== id && selfPeer.url !== nodeUrl) {
+    peers.push({ ...selfPeer, lastSeenAt: now });
+  }
+  for (const p of activePeers) {
+    if (p.id === id || p.url === nodeUrl) continue;
+    peers.push({
+      id: p.id,
+      url: p.url,
+      apiKey: p.apiKey,
+      domains: p.domains,
+      lastSeenAt: p.lastSeenAt || now,
+    });
+  }
   return json({
     ok: true,
     id,
     domains,
     removed: result.removed,
     registeredAt: now,
+    peers,
   });
 }
 
