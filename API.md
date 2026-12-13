@@ -57,7 +57,8 @@ Authorization: Bearer <ACCESS_KEY>
   "serverTime": 1794750000000,
   "retentionMs": 86400000,
   "limits": {
-    "maxRawBytes": 2097152,
+    "rawBytes": 2097152,
+    "bodyBytes": 524288,
     "maxMessages": "<CONFIGURED_MAX_MESSAGES>",
     "saveImages": false
   }

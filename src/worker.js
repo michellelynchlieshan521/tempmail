@@ -586,7 +586,7 @@ export function renderLlmsTxt(origin, env = {}) {
   const retentionHours = Math.max(1, Math.round(RETENTION_MS / (60 * 60 * 1000)));
   const maxMessages = maxMessagesLimit(env);
   const saveImages = saveImagesEnabled(env);
-  const maxRawBytes = LIMITS.maxRawBytes;
+  const rawBytes = LIMITS.rawBytes;
 
   return `# 临时邮箱 API（Agent & 程序调用手册）
 
@@ -595,7 +595,7 @@ export function renderLlmsTxt(origin, env = {}) {
 - 当前服务入口：${base}
 - 无需预先创建邮箱：先调 \`GET ${base}/api/status\` 读取实时 \`domains\`，再任选可用域名拼接随机前缀（如 \`<prefix>@<domain>\`）即可收信。
 - 所有时间戳均为 Unix 毫秒；邮件保留约 ${retentionHours} 小时，仅收不发。
-- 当前节点运行参数：单节点软上限 \`maxMessages=${maxMessages}\`，正文内嵌图片保存 \`saveImages=${saveImages}\`，单封上限 \`maxRawBytes=${maxRawBytes}\` 字节（所有数值以 \`/api/status\` 实时返回为准）。
+- 当前节点运行参数：单节点软上限 \`maxMessages=${maxMessages}\`，正文内嵌图片保存 \`saveImages=${saveImages}\`，单封上限 \`rawBytes=${rawBytes}\` 字节（所有数值以 \`/api/status\` 实时返回为准）。
 
 ---
 
