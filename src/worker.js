@@ -594,20 +594,20 @@ export function renderLlmsTxt(origin, env = {}) {
 
 - 当前服务入口：${base}
 - 无需预先创建邮箱：先调 \`GET ${base}/api/status\` 读取实时 \`domains\`，再任选可用域名拼接随机前缀（如 \`<prefix>@<domain>\`）即可收信。
-- 所有时间戳均为 Unix 毫秒；邮件保留约 ${retentionHours} 小时，仅收不发。
-- 当前节点运行参数：单节点软上限 \`maxMessages=${maxMessages}\`，正文内嵌图片保存 \`saveImages=${saveImages}\`，单封上限 \`rawBytes=${rawBytes}\` 字节（所有数值以 \`/api/status\` 实时返回为准）。
+- 所有时间戳均为 **13 位 Unix 毫秒**（切勿传 10 位秒级时间戳）；邮件保留约 ${retentionHours} 小时，仅收不发。
+- 当前节点运行参数：\`maxMessages=${maxMessages}\`，\`saveImages=${saveImages}\`，\`rawBytes=${rawBytes}\` 字节（以 \`/api/status\` 实时返回为准）。
 
 ---
 
 ## 1. 认证方式
 
-所有业务接口必须携带以下请求头（切勿把密钥放进 URL）：
+所有业务接口必须携带以下请求头（**切勿把密钥放进 URL**）：
 
 \`\`\`http
 Authorization: Bearer <ACCESS_KEY>
 \`\`\`
 
-> 安全限流：连续错误密钥会触发防爆破限流并返回 \`429\`，请遵守响应头 \`Retry-After\`（秒）。
+> 安全限流：同一 IP 连续 5 次认证失败会触发 60 秒 \`429 RATE_LIMITED\` 锁定期。遇到 \`401\` 切勿循环重试！
 
 ---
 
@@ -616,52 +616,59 @@ Authorization: Bearer <ACCESS_KEY>
 | 方法与路径 | 说明 |
 | --- | --- |
 | \`GET /api/status\` | 验证密钥并返回实时全集群可用 \`domains\`、首选 \`domain\`、服务端毫秒时间 \`serverTime\`、\`retentionMs\` 与 \`limits\` |
-| \`GET /api/messages\` | 邮件列表（按收到时间倒序）；传 \`address\` 或 \`domain\` 自动直达归属节点，不传则并发汇总全部节点 |
-| \`GET /api/messages/{id}\` | 读取单封邮件详情（含 \`text\`、\`html\`、提取的验证链接 \`links\`、\`images\`、\`omittedImages\`）；跨节点 \`id\`（如 \`n_xxxx~uuid\`）原样 URL 编码后传入即可 |
+| \`GET /api/messages\` | 邮件列表（按 \`receivedAt\` 倒序）；传 \`address\` 或 \`domain\` **直达归属节点**，不传则并发汇总全部节点（离线节点列在 \`degradedDomains\`） |
+| \`GET /api/messages/{id}\` | 单封详情（含 \`text\`、\`html\`、自动提取的 \`links\`、\`images\`、\`omittedImages\`）；跨节点 \`id\`（如 \`n_xxxx~uuid\`）**必须保留前缀原样 URL 编码传入** |
 | \`GET /api/messages/{id}/images/{imageId}\` | 带相同 \`Authorization\` 头读取内嵌图片二进制（需开启 \`SAVE_IMAGES=1\`） |
-| \`DELETE /api/messages/{id}\` | 删除邮件与关联图片，成功返回 \`204 No Content\`；跨节点邮件会自动转发至归属节点删除 |
-| \`GET /api/connect\` | 运维接口：仅用于子节点修改配置后手动触发一次立即上报，日常收信无需调用 |
+| \`DELETE /api/messages/{id}\` | 删除邮件与关联图片，成功返回 \`204 No Content\`；跨节点邮件自动转发至归属节点删除 |
+| \`GET /api/connect\` | 运维接口：仅用于子节点修改变量后手动触发上报，**Agent 收信流程不要调用** |
 
 ---
 
 ## 3. 列表查询参数（GET /api/messages）
 
-| 参数 | 必填 | 含义与建议 |
+| 参数 | 必填 | 含义与防踩坑提示 |
 | --- | --- | --- |
-| \`address\` | Agent 强烈建议 | 完整收件地址（忽略大小写，域名必须来自 \`/api/status\` 的 \`domains\`），自动直达归属节点，最快最省额度 |
+| \`address\` | Agent 强烈建议 | 完整收件地址（忽略大小写，域名必须来自 \`/api/status\` 的 \`domains\`），自动直达单节点最快最省额度 |
 | \`domain\` | 否 | 按单个可用域名筛选，直达归属节点（不可与不同域名的 \`address\` 同时传） |
-| \`since\` | 否 | 仅返回 \`receivedAt >= since\` 的邮件（Unix 毫秒时间戳，取自发信前的 \`serverTime\`） |
+| \`since\` | 建议 | 13 位 Unix 毫秒时间戳，建议设为 \`serverTime - 5000\`（留 5 秒时钟容差，切勿用本机时间或秒级时间戳） |
 | \`q\` | 否 | 关键词搜索（收件人/发件人/主题/验证码/正文），最长 200 字、最多 6 个空格分词 |
 | \`limit\` | 否 | 每页条数，\`1\`～\`100\`，默认 \`30\` |
 | \`cursor\` | 否 | 原样传回上次响应的 \`nextCursor\` 读取更早一页 |
 
-> 全域名并发查询时，若个别子节点暂时离线，响应照常返回其余节点邮件并附带 \`degradedDomains\` 数组；Agent 选域名时应避开其中列出的域名。
+---
+
+## 4. Agent 标准取验证码与信息流（防卡死 / 防误判）
+
+1. **拿实时域名与时间**：先调 \`GET ${base}/api/status\`，读取 \`domains\` 与 \`serverTime\`（**绝不写死域名**）。
+2. **选健康域名生成地址**：从 \`domains\` 选一个域名拼 8～12 位随机小写字母数字前缀（如 \`ag8k2m9p@<domain>\`），记录 \`since = serverTime - 5000\`。
+3. **触发发信并精准轮询**：调 \`GET ${base}/api/messages?address=<url编码完整地址>&since=<since>&limit=5\`，按 \`3s → 5s → 10s\` 退避轮询，总超时 \`120s\`。
+   - 返回 \`200\` 且 \`messages: []\` 是正常“邮件尚未送达”，继续退避轮询，**不要当成报错**。
+4. **按顺序解析内容（避免空等）**：
+   - 先核对 \`messages[0]\` 的 \`from\` / \`subject\` 是否来自目标网站。
+   - 若 \`messages[0].code\` 非空 → 直接使用验证码，无需再查详情。
+   - 若 \`messages[0].code\` 为空（例如验证邮件只有点击链接或非标准格式）→ **不要继续傻等**，立即调 \`GET ${base}/api/messages/<encodeURIComponent(id)>\`，优先从 \`links\` 找验证链接，或从 \`text\` / \`html\` 解析。
+   - 若 \`messages[0].status === "too_large"\` → 原邮件超过 \`rawBytes\` 限制未保存正文，应告知用户或触发重发。
+5. **用完清理**：确认验证成功后调 \`DELETE ${base}/api/messages/<encodeURIComponent(id)>\` 删除邮件（返回 \`204\`）。
 
 ---
 
-## 4. Agent 自动收验证码标准流程
+## 5. 错误码自纠与容错决策表（Agent 必读）
 
-1. 调 \`GET ${base}/api/status\` 取得实时 \`domains\` 与 \`serverTime\`（切勿写死域名）。
-2. 从 \`domains\` 任选一个域名，拼接随机前缀生成 \`address\`，并记录 \`since = serverTime\`。
-3. 触发目标网站发信后，轮询 \`GET ${base}/api/messages?address=<url编码后的完整地址>&since=<since>&limit=5\`（建议 3s→10s 退避，总超时 120s）。
-4. 优先直接读取 \`messages[0].code\`；如需验证链接或完整正文，再调 \`GET ${base}/api/messages/<url编码后的id>\` 读取 \`links\` / \`text\`。
-5. 验证完成后调 \`DELETE ${base}/api/messages/<url编码后的id>\` 清理邮件。
+所有错误均返回 \`{"error": {"code": "...", "message": "..."}}\`：
 
----
-
-## 5. 错误码与重试策略
-
-| HTTP 状态码 | 含义 | 建议动作 |
+| HTTP 状态码 | \`error.code\` | Agent 必须执行的自纠动作 |
 | --- | --- | --- |
-| \`400\` | 参数或域名无效 | 重新调用 \`/api/status\` 核对可用域名与参数 |
-| \`401\` | 密钥错误或失效 | 停止重试并检查 \`ACCESS_KEY\` |
-| \`404\` | 邮件不存在或已过期 | 停止读取该 \`id\` |
-| \`429\` | 触发限流 | 等待 \`Retry-After\` 秒后重试 |
-| \`502 / 503 / 504\` | 目标节点暂时离线或超时 | 退避重试 2～3 次，或改用 \`domains\` 中其他域名 |
+| \`400\` | \`INVALID_REQUEST\` | **参数/域名纠偏**：重新调 \`/api/status\` 核对 \`domains\`；确认 \`address\` 含 \`@\` 且已 URL 编码；确认 \`since\` 为 13 位毫秒整数；清除旧 \`cursor\` 后重查 |
+| \`401\` | \`UNAUTHORIZED\` | **立刻停止重试！**（反复重试会触发 429 锁定）直接反馈密钥错误或已变更，请用户核对 \`ACCESS_KEY\` |
+| \`404\` | \`NOT_FOUND\` | 邮件已删除或超过 ${retentionHours} 小时过期，停止读取该 \`id\`；若还在等新信请重新查列表 |
+| \`429\` | \`RATE_LIMITED\` | 读取响应头 \`Retry-After\`（秒），休眠对应秒数后再试；若是因密钥错误触发则先核对密钥 |
+| \`502 / 503 / 504\` | \`UPSTREAM_BAD_RESPONSE\` / \`UPSTREAM_UNAVAILABLE\` / \`UPSTREAM_TIMEOUT\` | **跨节点容灾切换**：对同一域名最多退避重试 2 次（间隔 3s）；若仍失败，说明该域名所属节点暂时离线，**立即从 \`domains\` 换用另一个非离线域名（避开 \`degradedDomains\`）生成新邮箱重发验证信** |
+| \`503\` | \`DOMAIN_NOT_CONFIGURED\` / \`DATABASE_NOT_BOUND\` | 服务端配置缺失，停止重试并将 \`error.message\` 原样报告给用户 |
+| 网络中断 / 超时 | 本地请求异常 | 重试 2 次；若当前入口 \`${base}\` 持续不可达且有备用节点网址，直接切换 \`BASE\` 到备用节点重试 |
 
 ---
 
-## 6. 调用示例（已自动填入当前服务地址）
+## 6. 开箱即用示例（已自动填入当前入口地址）
 
 ### cURL
 
@@ -669,21 +676,21 @@ Authorization: Bearer <ACCESS_KEY>
 BASE="${base}"
 KEY="<ACCESS_KEY>"
 
-# 1. 获取实时可用域名与服务端时间（毫秒）
+# 1. 获取实时可用域名与服务端时间（13 位毫秒）
 curl -sS -H "Authorization: Bearer $KEY" "$BASE/api/status"
 
-# 2. 按完整邮箱轮询（将 <PREFIX>、<DOMAIN>、<SERVER_TIME> 替换为第 1 步获取的实际值）
+# 2. 按完整邮箱轮询（将 <PREFIX>、<DOMAIN>、<SINCE_MS> 替换为第 1 步实际值，since 建议 serverTime-5000）
 curl -sS -H "Authorization: Bearer $KEY" \\
-  "$BASE/api/messages?address=<PREFIX>%40<DOMAIN>&since=<SERVER_TIME>&limit=5"
+  "$BASE/api/messages?address=<PREFIX>%40<DOMAIN>&since=<SINCE_MS>&limit=5"
 
-# 3. 读取完整详情与提取出的 links（跨节点 id 原样传入）
+# 3. code 为空或需要验证链接时读取详情（跨节点 id 如 n_xxx~uuid 原样保留前缀传入）
 curl -sS -H "Authorization: Bearer $KEY" "$BASE/api/messages/<MESSAGE_ID>"
 
 # 4. 验证完成后删除（返回 204）
 curl -sS -X DELETE -H "Authorization: Bearer $KEY" "$BASE/api/messages/<MESSAGE_ID>"
 \`\`\`
 
-### Node.js（动态读取 /api/status，零写死域名）
+### Node.js（含错误自纠、空 code 读详情、节点故障自动换域名）
 
 \`\`\`js
 const BASE = (process.env.MAIL_URL || "${base}").replace(/\\/+$/, "");
@@ -700,17 +707,34 @@ async function mailApi(path, method = "GET") {
   if (!res.ok) {
     const err = new Error(data?.error?.message || \`HTTP \${res.status}\`);
     err.status = res.status;
+    err.code = data?.error?.code || "";
     err.retryAfter = Number(res.headers.get("Retry-After")) || 0;
     throw err;
   }
   return data;
 }
 
+// 1) 获取实时域名列表与 serverTime（防时钟偏差留 5 秒余量）
 const status = await mailApi("/api/status");
-const domain = status.domains?.[0] || status.domain;
-const address = \`ag\${crypto.randomUUID().slice(0, 8)}@\${domain}\`;
-const since = status.serverTime;
-// 触发发信后轮询：GET /api/messages?address=...&since=...&limit=5
+const domains = status.domains?.length ? status.domains : [status.domain].filter(Boolean);
+const since = status.serverTime - 5000;
+const address = \`ag\${crypto.randomUUID().slice(0, 8)}@\${domains[0]}\`;
+
+// 2) 轮询收信：401 立刻停止；429 遵守 Retry-After；502/503/504 超过 2 次则改换 domains 中其他域名
+async function pollOnce(targetAddress) {
+  const qs = new URLSearchParams({ address: targetAddress, since: String(since), limit: "5" });
+  const { messages } = await mailApi(\`/api/messages?\${qs}\`);
+  if (!messages?.length) return null;
+  const latest = messages[0];
+  const detail = latest.code ? null : await mailApi(\`/api/messages/\${encodeURIComponent(latest.id)}\`);
+  return {
+    id: latest.id,
+    code: latest.code || "",
+    links: detail?.links || [],
+    text: detail?.text || latest.preview,
+    cleanup: () => mailApi(\`/api/messages/\${encodeURIComponent(latest.id)}\`, "DELETE"),
+  };
+}
 \`\`\`
 `;
 }

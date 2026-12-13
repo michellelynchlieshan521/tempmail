@@ -102,30 +102,35 @@ Authorization: Bearer <ACCESS_KEY>
 
 ---
 
-## 4. Agent 自动收验证码标准流程
+## 4. Agent 标准取验证码与信息流（防卡死 / 防误判）
 
-1. **动态拿域名与时间**：调 `GET <BASE_URL>/api/status`，读取实时 `domains` 与 `serverTime`。
-2. **生成一次性地址**：从 `domains` 任选一个域名，拼接 8～12 位小写字母数字前缀，并记录 `since = serverTime`。
+1. **动态拿域名与时间**：调 `GET <BASE_URL>/api/status`，读取实时 `domains` 与 `serverTime`（**绝不写死域名**）。
+2. **生成一次性地址**：从 `domains` 任选一个域名，拼接 8～12 位小写字母数字前缀，并记录 `since = serverTime - 5000`（留 5 秒时钟容差，必须是 13 位毫秒时间戳）。
 3. **触发目标网站发信**：填入该地址发送验证邮件。
 4. **精准轮询**：调 `GET <BASE_URL>/api/messages?address=<URL编码完整地址>&since=<since>&limit=5`，建议间隔 `3s → 5s → 10s` 退避，总超时 `120s`。
-5. **提取结果**：
-   - 仅需验证码时，直接取 `messages[0].code`（无需额外请求详情）。
-   - 需要验证链接或完整正文时，调 `GET <BASE_URL>/api/messages/<encodeURIComponent(id)>`，读取 `links` 或 `text`。
+   - 返回 `200` 且 `messages: []` 仅表示邮件尚未送达，继续退避轮询，不要当作错误。
+5. **按顺序解析结果（避免空等）**：
+   - 核对 `messages[0]` 的 `from` / `subject` 匹配目标服务。
+   - 若 `messages[0].code` 非空，直接取用，无需再查详情。
+   - 若 `messages[0].code` 为空（例如验证邮件只有确认链接），**立即**调 `GET <BASE_URL>/api/messages/<encodeURIComponent(id)>`，优先读 `links`，再读 `text` / `html`（跨节点 `id` 如 `n_xxx~uuid` 必须保留前缀原样传入）。
+   - 若 `messages[0].status === "too_large"`，说明原信超限未存正文，需告知用户或重发。
 6. **用完清理**：验证成功后调 `DELETE <BASE_URL>/api/messages/<encodeURIComponent(id)>` 清理临时邮件。
 
 ---
 
-## 5. 错误码与重试策略
+## 5. 错误码自纠与容错决策表（Agent 必读）
 
 所有失败响应统一返回 `{"error": {"code": "...", "message": "..."}}`：
 
-| HTTP 状态码 | 含义 | Agent 建议动作 |
+| HTTP 状态码 | `error.code` | Agent 必须执行的自纠动作 |
 | --- | --- | --- |
-| `400` | 请求参数或域名不合法（不在当前 `domains` 内） | 重新调 `/api/status` 核对可用域名与参数，勿盲目重试 |
-| `401` | `ACCESS_KEY` 缺失或错误 | 停止重试并提示人工检查密钥 |
-| `404` | 邮件不存在、已删除或已过期 | 停止读取该 `id` |
-| `429` | 触发限流 | 等待 `Retry-After` 秒后再重试 |
-| `502` / `503` / `504` | 目标子节点暂时不可达或超时 | 退避重试 2～3 次；如仍失败可换 `domains` 中另一域名重发 |
+| `400` | `INVALID_REQUEST` | **参数/域名纠偏**：重新调 `/api/status` 核对 `domains`；确认 `address` 含 `@` 且 URL 编码；确认 `since` 为 13 位毫秒；清空旧 `cursor` 后重查 |
+| `401` | `UNAUTHORIZED` | **立刻停止重试！**（连错 5 次触发 60 秒 429 锁定）直接提示检查 `ACCESS_KEY` |
+| `404` | `NOT_FOUND` | 邮件已删除或过期，停止读取该 `id`；如在等新信请重新查列表 |
+| `429` | `RATE_LIMITED` | 读取 `Retry-After`（秒）休眠后再试；若因密钥错误导致则先核对密钥 |
+| `502` / `503` / `504` | `UPSTREAM_BAD_RESPONSE` / `UPSTREAM_UNAVAILABLE` / `UPSTREAM_TIMEOUT` | **跨节点容灾切换**：对同一域名最多退避重试 2 次（3s 间隔）；若仍失败说明该域名所属节点暂时离线，**立即改选 `domains` 中另一个非离线域名（避开 `degradedDomains`）重新生成地址并重发验证信** |
+| `503` | `DOMAIN_NOT_CONFIGURED` / `DATABASE_NOT_BOUND` | 服务端配置缺失，停止重试并将 `error.message` 报告给用户 |
+| 网络中断 / 超时 | 本地请求异常 | 重试 2 次；若当前入口持续不可达且配置了备用节点网址，直接切换到备用节点入口重试 |
 
 ---
 

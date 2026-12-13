@@ -484,7 +484,7 @@
             </dl>
             <h2>Agent 标准调用流程（可直接运行）</h2>
             <pre class="api-example" id="apiExample"></pre>
-            <div class="api-footer"><p>读取不删信，验证成功后再删除；遇到 <code>429 / 502 / 503 / 504</code> 按退避重试（<code>429</code> 优先遵守 <code>Retry-After</code>）。</p><a href="/llms.txt" target="_blank" rel="noopener">完整 Agent 文档 (/llms.txt) ↗</a></div>
+            <div class="api-footer"><p>读取不删信，验证成功后再删除；<code>401</code> 立刻停试防锁定，<code>400</code> 重查 <code>/api/status</code> 纠偏，<code>502/503/504</code> 重试 2 次仍失败则换用其他可用域名。</p><a href="/llms.txt" target="_blank" rel="noopener">完整 Agent 动态手册 (/llms.txt) ↗</a></div>
           </section>
         </div>
       </div>
@@ -886,24 +886,24 @@
       return [
         '# 临时邮箱 API 使用说明（供 Agent 直接调用）',
         '',
-        '- 服务入口：'+origin+'（多账号集群下任意节点均可作为总控入口）',
-        '- 完整文档：'+origin+'/llms.txt',
+        '- 服务入口：'+origin+'（多账号集群下任意节点均可作为总控入口；不可达时可换备用节点入口）',
+        '- 完整动态手册：'+origin+'/llms.txt',
         '- 鉴权请求头：Authorization: Bearer <ACCESS_KEY>（密钥勿放进 URL）',
         '- 当前可用域名：'+domains,
-        '- 无需预建邮箱：从 /api/status 的 domains 任选域名拼接随机前缀（如 task123@'+sample+'）即可收信，保留约 '+retentionHours+' 小时。',
+        '- 无需预建邮箱：先调 /api/status 取实时 domains 与 13 位毫秒 serverTime，再任选域名拼随机前缀（如 task123@'+sample+'）收信，保留约 '+retentionHours+' 小时。',
         '',
-        '## 标准取验证码流程',
-        '1. GET '+origin+'/api/status → 获取实时 domains 与 serverTime（Unix 毫秒）。',
-        '2. 触发目标网站发信前，记住完整邮箱 address 与 since=serverTime。',
-        '3. 轮询 GET '+origin+'/api/messages?address=<完整邮箱>&since=<serverTime>&limit=5（建议间隔 3s→10s，上限 120s）。',
-        '   - 优先直接读取 messages[0].code（已自动提取验证码）。',
-        '   - 若需验证链接或完整正文，再调 GET '+origin+'/api/messages/<id>（跨节点 id 如 n_xxx~uuid 需原样传入），取 links 或 text/html。',
-        '   - 全域名查询若返回 degradedDomains，表示对应节点暂时离线，可换其他可用域名。',
-        '4. 验证完成后清理：DELETE '+origin+'/api/messages/<id>（返回 204）。',
+        '## 标准取验证码信息流',
+        '1. GET '+origin+'/api/status → 获取实时 domains 与 serverTime（切勿用本机时间或 10 位秒级时间戳，记录 since = serverTime - 5000）。',
+        '2. 触发发信后轮询 GET '+origin+'/api/messages?address=<URL编码完整邮箱>&since=<since>&limit=5（退避 3s→5s→10s，上限 120s；返回 200 空数组代表未送达，继续等即可）。',
+        '3. 收到后核对 from/subject：优先直接取 messages[0].code；若 code 为空（如只有确认链接）立即调 GET '+origin+'/api/messages/<encodeURIComponent(id)> 读 links / text（跨节点 id 如 n_xxx~uuid 须保留前缀原样传入）。',
+        '4. 验证完成后删除：DELETE '+origin+'/api/messages/<encodeURIComponent(id)>（返回 204）。',
         '',
-        '## 错误处理',
-        '- 401：密钥错误或失效；400：参数/域名无效；404：邮件不存在或已过期。',
-        '- 429 / 502 / 503 / 504：可重试错误（429 优先等待 Retry-After 秒）。'
+        '## 错误自纠与容错规则（务必遵守）',
+        '- 401 UNAUTHORIZED：立刻停止重试（连错 5 次会锁 60 秒），反馈密钥错误。',
+        '- 400 INVALID_REQUEST：重查 /api/status 校验域名，检查 address 的 URL 编码与 13 位毫秒 since，清掉旧 cursor 后重查。',
+        '- 404 NOT_FOUND：邮件已删或过期，停止读取该 id。',
+        '- 429 RATE_LIMITED：严格等待响应头 Retry-After 秒后再试。',
+        '- 502/503/504（节点超时/离线）：同一域名最多重试 2 次（3s 间隔），仍失败则立即换 domains 中其他非离线域名（避开 degradedDomains）重发验证信。'
       ].join('\n');
     }
 

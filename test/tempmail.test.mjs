@@ -701,6 +701,7 @@ test("纯总控模式（HUB_MODE=1）、前端脚本语法检查与验证码提�
   assert.ok(llmsBody.includes("maxMessages=25000"));
   assert.ok(llmsBody.includes("saveImages=true"));
   assert.ok(llmsBody.includes("rawBytes=2097152"));
+  assert.ok(llmsBody.includes("INVALID_REQUEST") && llmsBody.includes("UNAUTHORIZED") && llmsBody.includes("UPSTREAM_TIMEOUT") && llmsBody.includes("serverTime - 5000"));
   assert.ok(!llmsBody.includes("undefined"));
   assert.ok(!llmsBody.includes("example.com") && !llmsBody.includes("127.0.0.1") && !llmsBody.includes("8789"));
 
