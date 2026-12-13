@@ -681,6 +681,11 @@ test("纯总控模式（HUB_MODE=1）、前端脚本语法检查与验证码提�
   assert.doesNotThrow(() => new vm.Script(match[1]));
   assert.ok(!html.includes("<select"), "不应使用原生 select 以彻底杜绝双箭头兼容问题");
   assert.ok(!html.includes("nodesPage"), "前端不应包含任何后台节点管理页");
+  assert.ok(!html.includes("introCover"), "不应使用阻塞全屏开屏遮罩");
+  assert.ok(html.includes('id="waitLabel"') && html.includes('id="alertDialog"'), "应具备带文案加载弹窗与故障提示弹窗");
+
+  const apiDoc = await readFile(new URL("../API.md", import.meta.url), "utf8");
+  assert.ok(apiDoc.includes("/api/status") && apiDoc.includes("degradedDomains") && apiDoc.includes("/llms.txt"));
 
   assert.equal(extractCode("登录确认", "您的验证码是 654321，5分钟内有效。"), "654321");
 });

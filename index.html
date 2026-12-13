@@ -31,15 +31,8 @@
     [hidden] { display:none!important }
     .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap }
     .mail-logo { width:170px; height:75px; color:var(--black); stroke-width:8.5 }
-    #pageContent { opacity:1; transition:opacity .2s ease }
-    body.starting #pageContent { visibility:hidden; opacity:0 }
-
-    /* 开屏过渡 */
-    .intro-cover { position:fixed; inset:0; z-index:100; display:grid; place-items:center; background:var(--bg); transition:opacity .2s ease; pointer-events:none }
-    .intro-cover.is-finished { opacity:0 }
-    .intro-logo { width:190px; height:82px; transform:translateY(-24px) }
-    .write-dot { opacity:0 }
-    .intro-cover.is-written .write-dot { opacity:1 }
+    .login .mail-logo .write-dot { opacity:1; transition:opacity .2s ease }
+    .login .mail-logo.is-drawing .write-dot { opacity:0 }
 
     /* 登录页 */
     .login { min-height:100svh; padding:48px 24px; display:grid; place-items:center }
@@ -245,15 +238,17 @@
     .api-heading { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:22px }
     .api-heading h1 { margin:0; font-size:24px; font-weight:600 }
     .api-connection { display:grid; gap:10px; padding:16px 18px; border-radius:16px; background:var(--hover); margin:0 0 24px }
-    .api-connection>div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:12px; align-items:baseline }
+    .api-connection>div { display:grid; grid-template-columns:82px minmax(0,1fr); gap:12px; align-items:baseline }
     .api-connection dt { font-size:12px; color:var(--muted) }
     .api-connection dd { margin:0; overflow-wrap:anywhere; min-width:0 }
+    .api-connection a { color:var(--ink); text-underline-offset:3px; font-family:var(--mono); font-size:13px }
+    .api-tip { margin:0 0 14px; font-size:13px; color:var(--muted); line-height:1.7 }
     .api-sheet code,.api-sheet pre { font-family:var(--mono); font-size:13px }
     .api-sheet h2 { margin:24px 0 10px; font-size:16px; font-weight:600 }
     .api-endpoints { width:100%; border-spacing:0; table-layout:fixed; font-size:14px }
     .api-endpoints th,.api-endpoints td { padding:12px 13px; text-align:left; vertical-align:top; overflow-wrap:anywhere }
     .api-endpoints th { font-size:12px; font-weight:500; color:var(--muted) }
-    .api-endpoints th:first-child { width:62% }
+    .api-endpoints th:first-child { width:42% }
     .api-endpoints tbody tr:nth-child(odd) { background:var(--hover) }
     .api-endpoints td:first-child { border-radius:12px 0 0 12px }
     .api-endpoints td:last-child { border-radius:0 12px 12px 0 }
@@ -268,17 +263,25 @@
     .api-footer a { color:var(--ink); text-underline-offset:3px }
 
     /* 弹窗与提示 */
-    .confirm-dialog { width:min(380px,calc(100vw - 32px)); padding:26px }
-    .confirm-dialog h2 { font-size:20px; font-weight:600; margin:0 0 10px }
-    .confirm-dialog p { color:var(--muted); font-size:14px; margin:0; overflow-wrap:anywhere }
-    .confirm-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:24px }
+    .confirm-dialog { width:min(390px,calc(100vw - 32px)); padding:24px 26px }
+    .confirm-dialog h2 { font-size:19px; font-weight:600; margin:0 0 10px }
+    .confirm-dialog p { color:var(--muted); font-size:14px; line-height:1.65; margin:0; overflow-wrap:anywhere }
+    .confirm-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:22px }
     .confirm-actions .pill { background:var(--hover); border-color:transparent; box-shadow:none }
     .confirm-actions .pill.dark { background:var(--black) }
-    .wait-dialog { width:92px; height:92px; max-height:none; padding:0; border-radius:24px; overflow:hidden; outline:none; box-shadow:0 16px 60px #00000014 }
-    .wait-dialog::backdrop { background:#00000038; backdrop-filter:none }
-    .wait-content { display:grid; place-items:center; width:100%; height:100% }
-    .wait-spinner { width:28px; height:28px; color:var(--ink); stroke-width:3; animation:spin .85s linear infinite }
-    .wait-spinner .track { opacity:.12 }
+    .alert-head { display:flex; align-items:center; gap:10px; margin:0 0 10px }
+    .alert-head h2 { margin:0; font-size:18px; line-height:1.35 }
+    .alert-badge { width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; background:#fcebe9; color:var(--err) }
+    .alert-badge.warn { background:var(--warn-bg); color:var(--warn) }
+    .alert-badge svg { width:16px; height:16px }
+    .wait-dialog { width:min(340px,calc(100vw - 32px)); max-height:none; padding:18px 22px; border-radius:20px; overflow:hidden; outline:none; box-shadow:0 18px 60px #00000018 }
+    .wait-dialog::backdrop { background:#0000002e; backdrop-filter:none }
+    .wait-content { display:flex; align-items:center; gap:14px; text-align:left }
+    .wait-spinner { width:24px; height:24px; color:var(--ink); stroke-width:2.8; flex-shrink:0; animation:spin .85s linear infinite }
+    .wait-spinner .track { opacity:.14 }
+    .wait-text { min-width:0; display:grid; gap:2px }
+    .wait-label { font-size:14.5px; font-weight:600; color:var(--ink); line-height:1.4 }
+    .wait-detail { font-size:12.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere }
     .toast { position:fixed; left:50%; bottom:max(26px,env(safe-area-inset-bottom)); transform:translate(-50%,12px); color:white; background:var(--black); border-radius:99px; padding:9px 18px; box-shadow:0 5px 20px #0001; font-size:13px; opacity:0; transition:opacity .18s,transform .18s; pointer-events:none; z-index:1000; max-width:90vw; text-align:center }
     .toast.visible { opacity:1; transform:translate(-50%,0) }
     @keyframes spin { to { transform:rotate(360deg) } }
@@ -323,7 +326,7 @@
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }.write-dot { opacity:1 } }
   </style>
 </head>
-<body class="starting">
+<body>
   <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
     <defs><path id="mail-stroke" pathLength="1" d="M15 61C19 54 23 35 29 33C37 30 25 60 29 62C31 64 40 33 49 33C60 33 44 62 51 63C57 64 62 32 72 33C83 34 67 63 78 63C88 64 90 37 105 34C119 30 125 35 119 49C112 65 98 69 94 58C90 46 107 31 118 34C125 37 114 61 125 63C135 65 141 42 145 33C147 29 136 60 144 63C158 69 182 16 176 13C166 7 153 45 160 58C166 70 181 64 188 56"/></defs>
     <symbol id="mail-wordmark" viewBox="0 0 208 82"><use href="#mail-stroke"/><path d="M147 17h.1"/></symbol>
@@ -340,16 +343,13 @@
     <symbol id="arrow-up" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
     <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3.5h.01"/></symbol>
   </svg>
 
-  <div class="intro-cover" id="introCover" role="status" aria-label="正在打开临时邮箱">
-    <svg class="mail-logo intro-logo" viewBox="0 0 208 82" aria-hidden="true"><path id="introStroke"/><path class="write-dot" d="M147 17h.1"/></svg>
-  </div>
-
-  <main id="pageContent" inert>
-    <section class="login" id="login" aria-labelledby="loginTitle" hidden>
+  <main id="pageContent">
+    <section class="login" id="login" aria-labelledby="loginTitle">
       <div class="login-content">
-        <svg class="mail-logo" role="img" aria-label="mail"><use href="#mail-wordmark"/></svg>
+        <svg class="mail-logo" id="loginLogo" viewBox="0 0 208 82" role="img" aria-label="mail"><path id="loginStroke" d="M15 61C19 54 23 35 29 33C37 30 25 60 29 62C31 64 40 33 49 33C60 33 44 62 51 63C57 64 62 32 72 33C83 34 67 63 78 63C88 64 90 37 105 34C119 30 125 35 119 49C112 65 98 69 94 58C90 46 107 31 118 34C125 37 114 61 125 63C135 65 141 42 145 33C147 29 136 60 144 63C158 69 182 16 176 13C166 7 153 45 160 58C166 70 181 64 188 56"/><path class="write-dot" d="M147 17h.1"/></svg>
         <h1 id="loginTitle">临时邮箱</h1>
         <p class="login-intro">随用随取，收下一次需要的邮件。</p>
         <form id="keyForm">
@@ -421,7 +421,7 @@
       <div class="workspace">
         <div class="page-views">
           <div class="content-view" id="inboxPage">
-            <div class="message-banner warn" id="degradedBanner" role="status" hidden><span id="degradedMessage"></span></div>
+            <div class="message-banner warn" id="degradedBanner" role="status" hidden><span id="degradedMessage"></span><button id="degradedRetryButton" type="button">重试</button></div>
             <div class="message-banner" id="errorBanner" role="status" hidden><span id="errorMessage"></span><button id="retryButton" type="button">重试</button></div>
 
             <div class="mail-workspace">
@@ -456,33 +456,35 @@
 
           <section class="content-view api-sheet" id="apiPage" aria-labelledby="apiTitle" hidden inert>
             <div class="api-heading"><h1 id="apiTitle">API 接口</h1><button class="pill" id="copyApiButton" type="button">复制给 Agent</button></div>
+            <p class="api-tip">多账号集群下，任意一个节点的网址均可作为统一入口访问全部可用域名；无需提前创建邮箱，直接生成前缀即可收信。</p>
             <dl class="api-connection">
               <div><dt>服务地址</dt><dd><code id="apiBase"></code></dd></div>
+              <div><dt>Agent 手册</dt><dd><a id="apiLlmsLink" href="/llms.txt" target="_blank" rel="noopener"></a></dd></div>
               <div><dt>请求头</dt><dd><code>Authorization: Bearer &lt;ACCESS_KEY&gt;</code></dd></div>
               <div><dt>可用域名</dt><dd><code id="apiDomains"></code></dd></div>
             </dl>
             <table class="api-endpoints">
-              <thead><tr><th>接口</th><th>返回内容</th></tr></thead>
+              <thead><tr><th>接口</th><th>返回内容与说明</th></tr></thead>
               <tbody>
-                <tr><td><span class="api-method">GET</span><code>/api/status</code></td><td>全部可用域名列表、服务端时间与保存期</td></tr>
-                <tr><td><span class="api-method">GET</span><code>/api/messages</code></td><td>邮件列表、验证码、下一页位置</td></tr>
-                <tr><td><span class="api-method">GET</span><code>/api/messages/{id}</code></td><td>正文、验证码、链接、图片信息</td></tr>
-                <tr><td><span class="api-method">GET</span><code>/api/messages/{id}/images/{imageId}</code></td><td>正文图片</td></tr>
-                <tr><td><span class="api-method">DELETE</span><code>/api/messages/{id}</code></td><td>删除邮件和图片；成功返回 204</td></tr>
+                <tr><td><span class="api-method">GET</span><code>/api/status</code></td><td>返回全部可用 <code>domains</code>、服务端时间 <code>serverTime</code>（毫秒）、保留期与限额</td></tr>
+                <tr><td><span class="api-method">GET</span><code>/api/messages</code></td><td>邮件列表（含自动提取的 <code>code</code> 验证码与 <code>nextCursor</code>）；传 <code>address</code> 或 <code>domain</code> 自动直达归属节点，若个别节点离线会附带 <code>degradedDomains</code></td></tr>
+                <tr><td><span class="api-method">GET</span><code>/api/messages/{id}</code></td><td>单封详情，含 <code>text</code>、<code>html</code>、提取的验证链接 <code>links</code> 与 <code>images</code>；跨节点 <code>id</code>（如 <code>n_xxx~uuid</code>）原样传入即可</td></tr>
+                <tr><td><span class="api-method">GET</span><code>/api/messages/{id}/images/{imageId}</code></td><td>带相同 <code>Bearer</code> 头获取内嵌图片二进制</td></tr>
+                <tr><td><span class="api-method">DELETE</span><code>/api/messages/{id}</code></td><td>删除邮件及内嵌图片，验证完成后调用，成功返回 <code>204</code></td></tr>
               </tbody>
             </table>
-            <h2>列表参数</h2>
+            <h2>列表参数（可组合）</h2>
             <dl class="api-params">
-              <div><dt>address</dt><dd>精确查询完整邮箱；省略查全部</dd></div>
-              <div><dt>domain</dt><dd>按单个域名筛选</dd></div>
-              <div><dt>q</dt><dd>搜索邮件关键词</dd></div>
-              <div><dt>since</dt><dd>只查此时间之后的邮件，毫秒时间戳</dd></div>
+              <div><dt>address</dt><dd>精确查询完整邮箱（推荐 Agent 必传，直达单节点最快）</dd></div>
+              <div><dt>domain</dt><dd>按单个可用域名筛选，直达所属节点</dd></div>
+              <div><dt>since</dt><dd>只查此时间之后的邮件（Unix 毫秒时间戳，取自 <code>serverTime</code>）</dd></div>
+              <div><dt>q</dt><dd>搜索发件人、主题、验证码与正文，最多 6 个关键词</dd></div>
               <div><dt>limit</dt><dd>每页 1～100 封，默认 30</dd></div>
-              <div><dt>cursor</dt><dd>传回 nextCursor 读取下一页</dd></div>
+              <div><dt>cursor</dt><dd>原样传回上次返回的 <code>nextCursor</code> 读取更早一页</dd></div>
             </dl>
-            <h2>调用示例</h2>
+            <h2>Agent 标准调用流程（可直接运行）</h2>
             <pre class="api-example" id="apiExample"></pre>
-            <div class="api-footer"><p>读取不删信，验证成功后再删除。空列表返回 200。</p><a href="/llms.txt" target="_blank" rel="noopener">完整接口文本 ↗</a></div>
+            <div class="api-footer"><p>读取不删信，验证成功后再删除；遇到 <code>429 / 502 / 503 / 504</code> 按退避重试（<code>429</code> 优先遵守 <code>Retry-After</code>）。</p><a href="/llms.txt" target="_blank" rel="noopener">完整 Agent 文档 (/llms.txt) ↗</a></div>
           </section>
         </div>
       </div>
@@ -490,9 +492,10 @@
   </main>
 
   <dialog class="confirm-dialog" id="deleteDialog" aria-labelledby="deleteTitle"><h2 id="deleteTitle">删除这封邮件？</h2><p id="deleteSubject"></p><div class="confirm-actions"><button class="pill" id="cancelDeleteButton" type="button">取消</button><button class="pill dark" id="confirmDeleteButton" type="button">删除</button></div></dialog>
-  <dialog class="wait-dialog" id="waitDialog" aria-label="正在处理，请稍候" tabindex="-1"><div class="wait-content" role="status"><span class="sr-only">正在处理，请稍候</span><svg class="wait-spinner" viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="14"/><path d="M18 4a14 14 0 0 1 14 14"/></svg></div></dialog>
+  <dialog class="confirm-dialog alert-dialog" id="alertDialog" aria-labelledby="alertTitle"><div class="alert-head"><span class="alert-badge" id="alertBadge" aria-hidden="true"><svg><use href="#alert"/></svg></span><h2 id="alertTitle">连接提示</h2></div><p id="alertMessage"></p><div class="confirm-actions"><button class="pill" id="alertCloseButton" type="button">知道了</button><button class="pill dark" id="alertRetryButton" type="button" hidden>立即重试</button></div></dialog>
+  <dialog class="wait-dialog" id="waitDialog" aria-label="正在处理，请稍候" tabindex="-1"><div class="wait-content" role="status" aria-live="polite"><svg class="wait-spinner" viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="14"/><path d="M18 4a14 14 0 0 1 14 14"/></svg><div class="wait-text"><span class="wait-label" id="waitLabel">正在处理，请稍候…</span><span class="wait-detail" id="waitDetail" hidden></span></div></div></dialog>
   <div class="toast" id="toast" role="status"></div>
-  <noscript><style>.intro-cover{display:none}body.starting #pageContent{visibility:visible;opacity:1}</style><p style="text-align:center;padding:30px">请启用 JavaScript。</p></noscript>
+  <noscript><p style="text-align:center;padding:30px">请启用 JavaScript。</p></noscript>
 
   <script>
   (()=>{
@@ -513,8 +516,10 @@
       rows:[],cursor:null,pageSize:30,
       polling:false,pollTimer:0,expiryTimer:0,retryAt:0,retryTimer:0,
       listController:null,readerController:null,connectController:null,
-      selectedId:'',detail:null,deleteTarget:null,remoteImages:false,loading:false
+      selectedId:'',detail:null,deleteTarget:null,remoteImages:false,loading:false,
+      notifiedDegradedKey:'',notifiedOffline:false
     };
+    let alertRetryAction=null;
 
     const icon=name=>'<svg aria-hidden="true"><use href="#'+name+'"/></svg>';
     const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -592,28 +597,33 @@
     });
     window.addEventListener('resize',()=>{closeMenus(false);syncDockHeight();});
 
-    // ── 开屏过渡 ────────────────────────────────────────────────
-    async function startIntro(){
-      const cover=$('introCover'),stroke=$('introStroke');
-      $('pageContent').inert=true;document.body.classList.add('starting');$('login').hidden=true;cover.hidden=false;cover.classList.remove('is-written','is-finished');
-      stroke.setAttribute('d',$('mail-stroke').getAttribute('d'));
+    // ── 原地自然手写 Logo 动效（0 遮挡、0 等待、同标签刷新不重复播放） ──
+    function playLogoIntro(){
+      syncKey();
+      $('accessKey').focus({preventScroll:true});
+      const logo=$('loginLogo'),stroke=$('loginStroke');
+      if(!logo||!stroke||reducedMotion.matches)return;
+      let seen=false;
+      try{seen=sessionStorage.getItem('tempmail_intro_seen')==='1';sessionStorage.setItem('tempmail_intro_seen','1');}catch{}
+      if(seen)return;
       const length=stroke.getTotalLength();
       stroke.style.strokeDasharray=String(length);
-      stroke.style.strokeDashoffset=reducedMotion.matches?'0':String(length);
-      if(!reducedMotion.matches){
-        const anim=stroke.animate([{strokeDashoffset:length},{strokeDashoffset:0}],{duration:1100,easing:'linear',fill:'forwards'});
-        await anim.finished.catch(()=>{});
-        stroke.style.strokeDashoffset='0';
-        cover.classList.add('is-written');
-        await pause(120);
-      }else{
-        cover.classList.add('is-written');
-      }
-      $('login').hidden=false;
-      document.body.classList.remove('starting');$('pageContent').inert=false;
-      cover.classList.add('is-finished');syncKey();
-      setTimeout(()=>{cover.hidden=true;},reducedMotion.matches?0:200);
-      $('accessKey').focus({preventScroll:true});
+      stroke.style.strokeDashoffset=String(length);
+      logo.classList.add('is-drawing');
+      const anim=stroke.animate(
+        [{strokeDashoffset:length},{strokeDashoffset:0}],
+        {duration:680,easing:'cubic-bezier(0.32, 0.04, 0.24, 1)',fill:'forwards'}
+      );
+      setTimeout(()=>logo.classList.remove('is-drawing'),560);
+      anim.finished.then(()=>{
+        stroke.style.strokeDasharray='';
+        stroke.style.strokeDashoffset='';
+        logo.classList.remove('is-drawing');
+      }).catch(()=>{
+        stroke.style.strokeDasharray='';
+        stroke.style.strokeDashoffset='';
+        logo.classList.remove('is-drawing');
+      });
     }
 
     function syncKey(){
@@ -626,19 +636,75 @@
     function validating(active){
       connecting=active;$('keyField').classList.toggle('is-validating',active);$('keyForm').setAttribute('aria-busy',String(active));$('accessKey').readOnly=active;$('showKey').disabled=active;syncKey();
     }
-    function beginWait({signal,delay=180}={}){
-      const task={ready:false,finish:null};let done=false;waitTasks.add(task);
-      const finish=()=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',finish);waitTasks.delete(task);if(![...waitTasks].some(item=>item.ready)){$('pageContent').removeAttribute('aria-busy');if($('waitDialog').open)$('waitDialog').close();}};
-      const timer=setTimeout(()=>{if(done)return;task.ready=true;$('pageContent').setAttribute('aria-busy','true');if(!$('waitDialog').open)$('waitDialog').showModal();},delay);
-      task.finish=finish;if(signal?.aborted)finish();else signal?.addEventListener('abort',finish,{once:true});return finish;
+    function syncWaitDialog(){
+      const active=[...waitTasks].filter(item=>item.ready);
+      const current=active[active.length-1];
+      const dialog=$('waitDialog');
+      if(!current){
+        $('pageContent').removeAttribute('aria-busy');
+        if(dialog.open)dialog.close();
+        return;
+      }
+      $('waitLabel').textContent=current.label||'正在处理，请稍候…';
+      $('waitDetail').textContent=current.detail||'';
+      $('waitDetail').hidden=!current.detail;
+      $('pageContent').setAttribute('aria-busy','true');
+      if(!dialog.open)dialog.showModal();
+    }
+    function beginWait({signal,delay=300,label='正在处理，请稍候…',detail='',onCancel=null}={}){
+      const task={ready:false,label,detail,onCancel,finish:null};let done=false;waitTasks.add(task);
+      const finish=()=>{
+        if(done)return;done=true;clearTimeout(timer);
+        signal?.removeEventListener('abort',finish);
+        waitTasks.delete(task);
+        syncWaitDialog();
+      };
+      const timer=setTimeout(()=>{if(done)return;task.ready=true;syncWaitDialog();},delay);
+      task.finish=finish;
+      if(signal?.aborted)finish();else signal?.addEventListener('abort',finish,{once:true});
+      return finish;
     }
     function clearWaits(){for(const task of [...waitTasks])task.finish();}
-    function toast(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('visible'),1800);}
+    function closeAlert(){
+      alertRetryAction=null;
+      if($('alertDialog').open)$('alertDialog').close();
+    }
+    function showAlert({title='连接提示',message='',kind='error',retry=null,retryLabel='立即重试'}={}){
+      if(!message)return;
+      clearWaits();
+      const dialog=$('alertDialog');
+      $('alertBadge').classList.toggle('warn',kind==='warn');
+      $('alertTitle').textContent=title;
+      $('alertMessage').textContent=message;
+      alertRetryAction=typeof retry==='function'?retry:null;
+      $('alertRetryButton').textContent=retryLabel;
+      $('alertRetryButton').hidden=!alertRetryAction;
+      if(!dialog.open)dialog.showModal();
+    }
+    function toast(message){$('toast').textContent=message;$('toast').classList.add('visible');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('visible'),2200);}
     function error(message=''){$('errorBanner').hidden=!message;$('errorMessage').textContent=message;$('mailList').classList.toggle('is-stale',Boolean(message));}
-    function updateDegraded(domains=[]){
-      if(!Array.isArray(domains)||!domains.length){$('degradedBanner').hidden=true;return;}
-      $('degradedMessage').textContent='部分域名节点暂时离线（'+domains.join('、')+'），当前显示其余邮件。';
+    function updateDegraded(domains=[],{notify=false}={}){
+      const list=Array.isArray(domains)?domains.filter(Boolean):[];
+      if(!list.length){
+        $('degradedBanner').hidden=true;
+        if(state.notifiedDegradedKey){
+          state.notifiedDegradedKey='';
+          if(notify)toast('所有节点已恢复连接');
+        }
+        return;
+      }
+      const key=[...list].sort().join(',');
+      $('degradedMessage').textContent='部分域名节点暂时离线（'+list.join('、')+'），当前显示其余邮件。';
       $('degradedBanner').hidden=false;
+      if(notify&&key!==state.notifiedDegradedKey){
+        state.notifiedDegradedKey=key;
+        showAlert({
+          title:'部分节点暂时无法连接',
+          message:'以下域名所属节点暂时离线或响应超时：'+list.join('、')+'。其余域名的邮件仍可正常收看，系统会自动尝试重连。',
+          kind:'warn',
+          retry:()=>refresh()
+        });
+      }
     }
     function loginError(message=''){
       const el=$('loginError');
@@ -809,11 +875,56 @@
       if(page==='inbox')startPolling();
     }
 
+    function buildAgentPrompt(){
+      const origin=location.origin;
+      const domains=state.domains.length?state.domains.join(', '):'（通过 /api/status 获取）';
+      const sample=state.genDomain||'example.com';
+      return [
+        '# 临时邮箱 API 使用说明（供 Agent 直接调用）',
+        '',
+        '- 服务入口：'+origin+'（多账号集群下任意节点均可作为总控入口）',
+        '- 完整文档：'+origin+'/llms.txt',
+        '- 鉴权请求头：Authorization: Bearer <ACCESS_KEY>（密钥勿放进 URL）',
+        '- 当前可用域名：'+domains,
+        '- 无需预建邮箱：从 domains 任选域名拼接随机前缀（如 task123@'+sample+'）即可收信，保留 24 小时。',
+        '',
+        '## 标准取验证码流程',
+        '1. GET '+origin+'/api/status → 获取 domains 与 serverTime（Unix 毫秒）。',
+        '2. 触发目标网站发信前，记住完整邮箱 address 与 since=serverTime。',
+        '3. 轮询 GET '+origin+'/api/messages?address=<完整邮箱>&since=<serverTime>&limit=5（建议间隔 3s→10s，上限 120s）。',
+        '   - 优先直接读取 messages[0].code（已自动提取验证码）。',
+        '   - 若需验证链接或完整正文，再调 GET '+origin+'/api/messages/<id>（跨节点 id 如 n_xxx~uuid 需原样传入），取 links 或 text/html。',
+        '   - 全域名查询若返回 degradedDomains，表示对应节点暂时离线，可换其他可用域名。',
+        '4. 验证完成后清理：DELETE '+origin+'/api/messages/<id>（返回 204）。',
+        '',
+        '## 错误处理',
+        '- 401：密钥错误或失效；400：参数/域名无效；404：邮件不存在或已过期。',
+        '- 429 / 502 / 503 / 504：可重试错误（429 优先等待 Retry-After 秒）。'
+      ].join('\n');
+    }
+
     function prepareApi(){
-      $('apiBase').textContent=location.origin;
+      const origin=location.origin;
+      $('apiBase').textContent=origin;
+      $('apiLlmsLink').textContent=origin+'/llms.txt';
+      $('apiLlmsLink').href=origin+'/llms.txt';
       $('apiDomains').textContent=state.domains.length?state.domains.join(', '):'（暂无）';
       const sample=state.genDomain||'example.com';
-      $('apiExample').textContent="curl -H 'Authorization: Bearer <ACCESS_KEY>' \\\n  '"+location.origin+'/api/messages?'+new URLSearchParams({address:'task@'+sample,limit:'1'})+"'";
+      const addr='task@'+sample;
+      $('apiExample').textContent=[
+        '# 1. 获取可用域名与服务端时间（毫秒）',
+        "curl -s -H 'Authorization: Bearer <ACCESS_KEY>' '"+origin+"/api/status'",
+        '',
+        '# 2. 轮询指定邮箱（直达所属节点，返回自动提取的 code 验证码）',
+        "curl -s -H 'Authorization: Bearer <ACCESS_KEY>' \\",
+        "  '"+origin+'/api/messages?'+new URLSearchParams({address:addr,since:'<SERVER_TIME>',limit:'5'})+"'",
+        '',
+        '# 3. 如需验证链接或完整正文，按返回的 id 读取详情（跨节点 id 原样传入）',
+        "curl -s -H 'Authorization: Bearer <ACCESS_KEY>' '"+origin+"/api/messages/<MESSAGE_ID>'",
+        '',
+        '# 4. 验证完成后删除邮件（返回 204）',
+        "curl -s -X DELETE -H 'Authorization: Bearer <ACCESS_KEY>' '"+origin+"/api/messages/<MESSAGE_ID>'"
+      ].join('\n');
     }
 
     function layoutReader(){
@@ -826,23 +937,24 @@
     function closeReader(){state.readerSequence++;state.readerController?.abort();state.readerController=null;state.selectedId='';state.detail=null;state.remoteImages=false;if($('readerDialog').open)$('readerDialog').close();$('readerView').hidden=true;$('readerEmpty').hidden=false;$('readerPrompt').textContent='选择一封邮件';$('readerContent').replaceChildren();$('mailList').querySelector('.is-selected')?.classList.remove('is-selected');}
 
     function logout(message=''){
-      closeMenus(false);++state.epoch;++pageSequence;pageAnimation?.cancel();pageAnimation=null;clearInterval(state.expiryTimer);state.connectController?.abort();stopPolling();cancelList();closeReader();clearWaits();
+      closeMenus(false);closeAlert();++state.epoch;++pageSequence;pageAnimation?.cancel();pageAnimation=null;clearInterval(state.expiryTimer);state.connectController?.abort();stopPolling();cancelList();closeReader();clearWaits();
       if($('deleteDialog').open)$('deleteDialog').close();
-      Object.assign(state,{key:'',page:'inbox',domains:[],genPrefix:'',genDomain:'',scope:{type:'all'},query:'',searchMode:'address',rows:[],cursor:null,deleteTarget:null,offset:0});
+      Object.assign(state,{key:'',page:'inbox',domains:[],genPrefix:'',genDomain:'',scope:{type:'all'},query:'',searchMode:'address',rows:[],cursor:null,deleteTarget:null,offset:0,notifiedDegradedKey:'',notifiedOffline:false});
       for(const name of ['inbox','api']){const sel=name==='inbox';$(name+'Page').hidden=!sel;$(name+'Page').inert=!sel;$(name+'Page').style.zIndex='';}
       updatePageButton();$('app').hidden=true;$('login').hidden=false;$('accessKey').value='';$('accessKey').type='password';$('showKey').setAttribute('aria-pressed','false');$('showKey').setAttribute('aria-label','显示密钥');validating(false);$('searchInput').value='';$('mailList').replaceChildren();$('deleteSubject').textContent='';updateDegraded([]);$('toast').classList.remove('visible');error();loginError(message);window.scrollTo(0,0);$('accessKey').focus({preventScroll:true});
     }
 
     async function connect(event){
-      event.preventDefault();const key=$('accessKey').value.trim();if(!key||connecting||Date.now()<state.retryAt||$('pageContent').inert)return;
+      event.preventDefault();const key=$('accessKey').value.trim();if(!key||connecting||Date.now()<state.retryAt)return;
       const epoch=++state.epoch;state.connectController?.abort();const controller=new AbortController();state.connectController=controller;state.key=key;validating(true);loginError();
-      const endWait=beginWait({signal:controller.signal,delay:240});
+      const endWait=beginWait({signal:controller.signal,delay:300,label:'正在验证访问密钥…',detail:'连接服务端并同步可用域名',onCancel:()=>controller.abort()});
       try{
         const status=await api('/api/status',{signal:controller.signal});
         if(epoch!==state.epoch)return;
         state.scope={type:'all'};state.query='';state.searchMode='address';
         state.offset=Number.isFinite(status.serverTime)?status.serverTime-Date.now():0;
         state.domains=[];state.genDomain='';state.genPrefix='';
+        state.notifiedDegradedKey='';state.notifiedOffline=false;
         applyDomains(status);
         endWait();validating(false);$('accessKey').value='';syncKey();$('accessKey').type='password';$('showKey').setAttribute('aria-pressed','false');$('showKey').setAttribute('aria-label','显示密钥');$('login').hidden=true;$('app').hidden=false;
         syncGeneratorUI();syncFilterUI();syncSearchUI();prepareApi();syncDockHeight();syncScrollState();
@@ -852,9 +964,14 @@
         if(['/api-docs','/api-docs.html'].includes(location.pathname)||location.hash==='#api')switchPage('api',false);
       }catch(failure){
         if(epoch!==state.epoch)return;state.key='';endWait();validating(false);
-        if(failure.name!=='AbortError')loginError(failure.message);
+        if(failure.name!=='AbortError'){
+          loginError(failure.message);
+          if(failure.status!==401&&failure.status!==429){
+            showAlert({title:'无法连接邮箱服务',message:failure.message,kind:'error',retry:()=>$('keyForm').requestSubmit()});
+          }
+        }
         if(failure.status===429&&failure.retryAfter>0){state.retryAt=Date.now()+failure.retryAfter*1000;clearTimeout(state.retryTimer);state.retryTimer=setTimeout(()=>{state.retryAt=0;syncKey();loginError();},failure.retryAfter*1000);syncKey();}
-        if(!$('login').hidden)$('accessKey').focus();
+        if(!$('login').hidden&&!$('alertDialog').open)$('accessKey').focus();
       }finally{endWait();if(state.connectController===controller){state.connectController=null;validating(false);}}
     }
 
@@ -930,13 +1047,28 @@
       for(const article of existing.values())article.remove();
     }
 
+    function listWaitCopy(mode){
+      if(mode==='more')return {label:'正在加载更早的邮件…',detail:'正在向对应节点请求下一页记录'};
+      if(state.query)return {label:'正在搜索邮件…',detail:'正在查找包含“'+state.query.slice(0,24)+'”的邮件'};
+      if(state.scope.type==='address'){
+        const d=state.scope.address.split('@')[1]||'';
+        return {label:'正在查询该邮箱…',detail:d?'正在连接 '+d+' 所属节点':''};
+      }
+      if(state.scope.type==='domain')return {label:'正在连接 '+state.scope.domain+'…',detail:'正在拉取该域名所属节点的最新邮件'};
+      if(state.domains.length>1)return {label:'正在同步各节点邮件…',detail:'正在并发查询全部可用节点，请稍候'};
+      return {label:'正在刷新收件箱…',detail:''};
+    }
+
     async function load(mode='refresh',{syncDomains=false}={}){
       cancelList();const sequence=++state.listSequence,epoch=state.epoch;state.listController=new AbortController();const signal=state.listController.signal;loading(true);if(!state.rows.length)render();$('loadMoreButton').disabled=true;
+      const interactive=mode!=='poll';
+      const endWait=interactive?beginWait({signal,delay:300,...listWaitCopy(mode),onCancel:()=>cancelList()}):()=>{};
       try{
         if(syncDomains){
           api('/api/status',{signal}).then(status=>{if(epoch===state.epoch)applyDomains(status);}).catch(()=>{});
         }
-        const target=mode==='refresh'?Math.max(state.pageSize,state.rows.length):state.pageSize,rows=[];let cursor=mode==='more'?state.cursor:null,degraded=[];
+        const isFullRefresh=mode==='refresh'||mode==='poll';
+        const target=isFullRefresh?Math.max(state.pageSize,state.rows.length):state.pageSize,rows=[];let cursor=mode==='more'?state.cursor:null,degraded=[];
         do{
           const params=new URLSearchParams({limit:String(Math.min(100,target-rows.length))});
           if(state.scope.type==='address')params.set('address',state.scope.address);
@@ -949,13 +1081,23 @@
           if(Array.isArray(data.degradedDomains))degraded=data.degradedDomains;
           rows.push(...data.messages.filter(row=>row&&row.id&&row.address&&(state.scope.type!=='address'||String(row.address).toLowerCase()===state.scope.address)&&Number.isFinite(Number(row.receivedAt))&&Number(row.expiresAt)>now()));
           cursor=data.nextCursor||null;
-        }while(mode==='refresh'&&cursor&&rows.length<target);
+        }while(isFullRefresh&&cursor&&rows.length<target);
         if(mode==='more'){const merged=new Map(state.rows.map(row=>[String(row.id),row]));rows.forEach(row=>merged.set(String(row.id),row));state.rows=[...merged.values()];}else state.rows=rows;
-        state.rows.sort(byTime);state.cursor=cursor;error();updateDegraded(degraded);loading(false);render();return true;
+        state.rows.sort(byTime);state.cursor=cursor;error();endWait();
+        if(state.notifiedOffline){state.notifiedOffline=false;toast('连接已恢复');}
+        updateDegraded(degraded,{notify:true});
+        loading(false);render();return true;
       }catch(failure){
-        if(sequence===state.listSequence&&epoch===state.epoch){loading(false);fail(failure);if(!state.rows.length)render();}
+        endWait();
+        if(sequence===state.listSequence&&epoch===state.epoch){
+          loading(false);fail(failure);if(!state.rows.length)render();
+          if(failure.name!=='AbortError'&&failure.status!==401&&(interactive||!state.notifiedOffline)){
+            state.notifiedOffline=true;
+            showAlert({title:'暂时无法读取邮件',message:failure.message,kind:'error',retry:()=>refresh()});
+          }
+        }
         return false;
-      }finally{if(sequence===state.listSequence){loading(false);$('loadMoreButton').disabled=false;}}
+      }finally{endWait();if(sequence===state.listSequence){loading(false);$('loadMoreButton').disabled=false;}}
     }
 
     async function applyFilter({scope=state.scope,query=state.query}={}){
@@ -1001,7 +1143,7 @@
     }
 
     function refresh(){if(state.loading||$('refreshButton').getAttribute('aria-busy')==='true')return;stopPolling();load('refresh',{syncDomains:true}).then(ok=>{if(ok)startPolling();});}
-    function schedulePoll(){if(!state.polling)return;state.pollTimer=setTimeout(async()=>{state.pollTimer=0;if(!state.polling)return;const ok=await load();if(ok&&state.polling)schedulePoll();},REFRESH_MS);}
+    function schedulePoll(){if(!state.polling)return;state.pollTimer=setTimeout(async()=>{state.pollTimer=0;if(!state.polling)return;const ok=await load('poll');if(ok&&state.polling)schedulePoll();},REFRESH_MS);}
     function startPolling(){stopPolling();if($('app').hidden||state.page!=='inbox'||document.hidden||!navigator.onLine||!state.domains.length)return;state.polling=true;schedulePoll();}
     function pruneExpired(){if($('app').hidden)return;const old=state.rows.length;state.rows=state.rows.filter(row=>Number(row.expiresAt)>now());if(old!==state.rows.length)render();if(state.detail&&Number(state.detail.expiresAt)<=now()){closeReader();toast('邮件已到期。');}}
 
@@ -1031,7 +1173,8 @@
 
     async function openMessage(id){
       closeMenus(false);closeReader();state.selectedId=String(id);[...$('mailList').children].find(row=>row.dataset.id===String(id))?.classList.add('is-selected');$('readerPrompt').textContent='正在读取…';
-      const sequence=++state.readerSequence,epoch=state.epoch;state.readerController=new AbortController();const signal=state.readerController.signal;const endWait=desktop.matches?()=>{}:beginWait({signal});
+      const sequence=++state.readerSequence,epoch=state.epoch;state.readerController=new AbortController();const signal=state.readerController.signal;
+      const endWait=beginWait({signal,delay:300,label:'正在读取邮件正文…',detail:'正在从所属节点获取完整内容',onCancel:()=>state.readerController?.abort()});
       try{
         const detail=await api('/api/messages/'+encodeURIComponent(id),{signal});
         if(sequence!==state.readerSequence||epoch!==state.epoch)return;
@@ -1041,9 +1184,10 @@
         endWait();showReader();
       }catch(failure){
         if(sequence!==state.readerSequence||failure.name==='AbortError')return;
-        if(failure.status===401){fail(failure);return;}
+        if(failure.status===401){endWait();fail(failure);return;}
         endWait();$('readerContent').innerHTML='<h2 class="reader-title" id="readerTitle">'+esc(failure.message)+'</h2>';showReader();
         if(failure.status===404){state.rows=state.rows.filter(row=>String(row.id)!==String(id));render();}
+        else showAlert({title:'无法打开邮件',message:failure.message,kind:'error',retry:()=>openMessage(id)});
       }finally{endWait();}
     }
 
@@ -1060,13 +1204,13 @@
       const show=()=>{if(sequence!==state.readerSequence||!$('readerBody'))return;$('htmlTab').setAttribute('aria-pressed',String(!asText));$('textTab').setAttribute('aria-pressed',String(asText));const body=$('readerBody');body.replaceChildren();if(asText){const text=document.createElement('pre');text.className='plain-body';text.textContent=detail.text||(detail.status==='too_large'?'正文未保存。':'没有纯文本正文。');body.append(text);}else{const frame=document.createElement('iframe');frame.className='mail-frame';frame.title='邮件正文';frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');frame.setAttribute('referrerpolicy','no-referrer');frame.srcdoc=source;body.append(frame);}};
       $('htmlTab').onclick=()=>{asText=!detail.html;show();};$('textTab').onclick=()=>{asText=true;show();};
       for(const item of detail.links||[]){const href=safeLink(item.url);if(!/^https?:/.test(href))continue;const link=document.createElement('a');link.href=href;link.textContent=(item.text||new URL(href).hostname)+' ↗';link.title=href;link.target='_blank';link.rel='noopener noreferrer';$('readerLinks').append(link);}
-      $('loadImages')?.addEventListener('click',async()=>{const button=$('loadImages');button.disabled=true;const endWait=beginWait({signal});try{state.remoteImages=true;source=await cleanHtml(detail,signal);if(sequence!==state.readerSequence)return;show();button.textContent='已显示外部图片';}catch(failure){if(sequence===state.readerSequence&&failure.name!=='AbortError'){button.disabled=false;toast('图片暂时无法读取。');}}finally{endWait();}});
+      $('loadImages')?.addEventListener('click',async()=>{const button=$('loadImages');button.disabled=true;const endWait=beginWait({signal,delay:300,label:'正在加载外部图片…'});try{state.remoteImages=true;source=await cleanHtml(detail,signal);if(sequence!==state.readerSequence)return;show();button.textContent='已显示外部图片';}catch(failure){if(sequence===state.readerSequence&&failure.name!=='AbortError'){button.disabled=false;toast('图片暂时无法读取。');}}finally{endWait();}});
       if(detail.html)source=await cleanHtml(detail,signal);if(sequence!==state.readerSequence)return;show();
     }
 
     async function removeMessage(){
       const detail=state.deleteTarget;if(!detail||$('confirmDeleteButton').disabled)return;
-      const epoch=state.epoch;$('confirmDeleteButton').disabled=true;const endWait=beginWait();
+      const epoch=state.epoch;$('confirmDeleteButton').disabled=true;const endWait=beginWait({delay:300,label:'正在删除邮件…'});
       try{
         await api('/api/messages/'+encodeURIComponent(detail.id),{method:'DELETE'});
         if(state.deleteTarget!==detail)return;$('deleteDialog').close();if(epoch!==state.epoch)return;
@@ -1075,8 +1219,9 @@
         if(String(state.detail?.id)===String(detail.id))closeReader();
         render();toast('已删除');
       }catch(failure){
+        endWait();
         if(epoch!==state.epoch||state.deleteTarget!==detail)return;
-        if(failure.status===401)fail(failure);else toast(failure.message);
+        if(failure.status===401)fail(failure);else showAlert({title:'删除邮件失败',message:failure.message,kind:'error'});
       }finally{endWait();if(state.deleteTarget===detail)$('confirmDeleteButton').disabled=false;}
     }
 
@@ -1111,7 +1256,7 @@
     };
     $('pageButton').onclick=()=>switchPage(state.page==='inbox'?'api':'inbox');
     $('logoutButton').onclick=()=>logout();
-    $('copyApiButton').onclick=()=>copy('服务 URL：'+location.origin+'\n接口文档：'+location.origin+'/llms.txt\n请求头：Authorization: Bearer <ACCESS_KEY>\n可用域名：'+state.domains.join(', ')+'\n\n'+$('apiPage').innerText,'接口文档已复制');
+    $('copyApiButton').onclick=()=>copy(buildAgentPrompt(),'Agent 接口指南已复制');
 
     $('addressMode').onclick=()=>{if(state.searchMode==='address')return;state.searchMode='address';syncSearchUI();$('searchInput').focus();};
     $('contentMode').onclick=()=>{if(state.searchMode==='content')return;state.searchMode='content';syncSearchUI();$('searchInput').focus();};
@@ -1123,20 +1268,23 @@
     $('refreshButton').querySelector('svg').addEventListener('animationiteration',finishRefresh);
     reducedMotion.addEventListener('change',finishRefresh);
     $('retryButton').onclick=refresh;
+    $('degradedRetryButton').onclick=refresh;
+    $('alertCloseButton').onclick=closeAlert;
+    $('alertRetryButton').onclick=()=>{const fn=alertRetryAction;closeAlert();if(fn)fn();};
     $('loadMoreButton').onclick=()=>{stopPolling();load('more').then(ok=>{if(ok)startPolling();});};
     $('closeReaderButton').onclick=closeReader;
     $('readerDialog').addEventListener('cancel',event=>{event.preventDefault();closeReader();});
     $('cancelDeleteButton').onclick=()=>$('deleteDialog').close();
     $('confirmDeleteButton').onclick=removeMessage;
 
-    for(const dialog of document.querySelectorAll('dialog:not(#waitDialog)'))dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const box=dialog.getBoundingClientRect();if(event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom)return;if(dialog.id==='readerDialog')closeReader();else dialog.close();});
-    $('waitDialog').addEventListener('cancel',event=>{event.preventDefault();if(connecting)state.connectController?.abort();});
+    for(const dialog of document.querySelectorAll('dialog:not(#waitDialog)'))dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const box=dialog.getBoundingClientRect();if(event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom)return;if(dialog.id==='readerDialog')closeReader();else if(dialog.id==='alertDialog')closeAlert();else dialog.close();});
+    $('waitDialog').addEventListener('cancel',event=>{event.preventDefault();const active=[...waitTasks].filter(item=>item.ready);const current=active[active.length-1];if(current?.onCancel)current.onCancel();else if(connecting)state.connectController?.abort();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){stopPolling();cancelList();}else{pruneExpired();startPolling();}});
-    window.addEventListener('offline',()=>{if(!$('app').hidden){stopPolling();cancelList();error('网络已断开。');if(!state.rows.length)render();}});
-    window.addEventListener('online',startPolling);
+    window.addEventListener('offline',()=>{if(!$('app').hidden){stopPolling();cancelList();error('网络已断开，请检查网络连接。');if(!state.rows.length)render();if(!state.notifiedOffline){state.notifiedOffline=true;showAlert({title:'网络已断开',message:'当前设备已离线，暂时无法同步邮件。网络恢复后将自动重连。',kind:'error'});}}});
+    window.addEventListener('online',()=>{if(!$('app').hidden){closeAlert();refresh();}});
     window.addEventListener('pagehide',()=>{stopPolling();cancelList();state.readerController?.abort();state.connectController?.abort();clearWaits();});
     desktop.addEventListener('change',layoutReader);
-    layoutReader();syncKey();startIntro();
+    layoutReader();playLogoIntro();
   })();
   </script>
 </body>
