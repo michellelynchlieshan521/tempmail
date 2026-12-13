@@ -27,7 +27,7 @@
    | `ACCESS_KEY` | **Secret** | 是 | 访问网页和 API 的密钥（不含空格） |
    | `MAIL_DOMAIN` / `MAIL_DOMAIN_1` / `MAIL_DOMAIN_2` … | Text | 是 | 收件域名，**每个变量单独填一个域名**（自动按编号顺序识别，也兼容用 `MAIL_DOMAINS` 英文逗号合并），不带 `https://` |
    | `CLUSTER_KEY` | **Secret** | 扩容必填 | 集群接入暗号（不含空格，勿与 `ACCESS_KEY` 相同），后续所有新账号填同一个 |
-   | `NODE_URL` | Text | 扩容必填 | 账号 1 自己的 Worker 地址（推荐自带的 `https://tempmail.xxx.workers.dev`，末尾不加 `/`） |
+   | `NODE_URL` | Text | 扩容可选 | 账号 1 自己的域名或 Worker 地址（例如 `tempmail.xxx.workers.dev` 或自定义域，**可不写 `https://`**；留空时也会自动使用被访问地址） |
 
    > 账号 1 作为种子节点，**不需要填 `HUB_URL`**。
 
@@ -58,8 +58,8 @@
    | `ACCESS_KEY` | **Secret** | 新账号的登录/API 密钥（可以和账号 1 一样，也可以不同，建议一致最方便记忆） |
    | `MAIL_DOMAIN_1`、`MAIL_DOMAIN_2` … | Text | **只填当前这个新账号名下的域名**（每个变量填一个，不要和老账号重复） |
    | `CLUSTER_KEY` | **Secret** | **必须与账号 1 的 `CLUSTER_KEY` 完全一致** |
-   | `NODE_URL` | Text | **当前新账号自己的** Worker 地址（推荐新账号自带的 `https://tempmail.yyy.workers.dev`，海外直连最稳，末尾不加 `/`） |
-   | `HUB_URL` | Text | **统一填账号 1 的 `NODE_URL`**（例如 `https://tempmail.xxx.workers.dev`，末尾不加 `/`；不管加第几个新账号，永远只填这 1 个地址） |
+   | `NODE_URL` | Text | **当前新账号自己的**域名或 Worker 地址（如 `tempmail.yyy.workers.dev` 或自定义域，可不写 `https://`） |
+   | `HUB_URL` | Text | **统一填账号 1 的地址**（如 `tempmail.xxx.workers.dev` 或账号 1 自定义域，可不写 `https://`；不管加第几个新账号，永远只填这 1 个地址） |
 
 3. **绑定新账号的域名收件与访问入口**：
    - 把新账号下每个域名的 **Email Routing → Catch-all → Send to a Worker** 指向新账号的 Worker。

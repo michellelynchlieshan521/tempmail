@@ -122,16 +122,20 @@ function isBlockedHostname(hostname) {
 }
 
 export function validateNodeUrl(rawUrl, requestUrl, { allowLocal = false } = {}) {
-  const input = String(rawUrl || "")
+  let input = String(rawUrl || "")
     .trim()
     .replace(/\/+$/, "");
   if (!input || input.length > 256)
-    invalid("节点网址无效，请填写完整的 https:// 网址。");
+    invalid("节点网址无效，请填写节点域名或完整的 https:// 网址。");
+  // 允许直接填写纯域名（如 node2.example.org，无协议头与路径），自动补全 https://
+  if (!input.includes("://") && /^[a-z0-9.-]+$/i.test(input)) {
+    input = `https://${input}`;
+  }
   let parsed;
   try {
     parsed = new URL(input);
   } catch {
-    invalid("节点网址格式不正确，请填写完整的 https:// 网址。");
+    invalid("节点网址格式不正确，请填写节点域名或完整的 https:// 网址。");
   }
   if (
     parsed.username ||
@@ -256,7 +260,14 @@ export function isChildConfigured(env) {
 }
 
 export async function buildSelfPeerRecord(env, requestUrl = null) {
-  const rawNodeUrl = String(env.NODE_URL || "").trim();
+  let rawNodeUrl = String(env.NODE_URL || "").trim();
+  if (!rawNodeUrl && requestUrl) {
+    try {
+      rawNodeUrl = new URL(requestUrl).origin;
+    } catch {
+      rawNodeUrl = "";
+    }
+  }
   if (!rawNodeUrl || typeof env.ACCESS_KEY !== "string" || !/^[\x21-\x7e]+$/.test(env.ACCESS_KEY))
     return null;
   const domains = localDomains(env);

@@ -867,3 +867,64 @@ test("种子自动扩散：3 个账号仅新账号填 1 个 HUB_URL 即全员互
   assert.equal(fromBAfterSeedDown.messages.length, 1);
   assert.equal(fromBAfterSeedDown.messages[0].address, "u@c1.com");
 });
+
+test("NODE_URL 与 HUB_URL 支持直接填纯域名（自动补 https://），且种子未填 NODE_URL 仍自动回传自己", async () => {
+  resetNodeCaches();
+  const dbSeed = createD1();
+  const dbChild = createD1();
+
+  const envSeed = {
+    DB: dbSeed,
+    MAIL_DOMAIN_1: "seed-mail.org",
+    ACCESS_KEY: "seed-key",
+    CLUSTER_KEY: "shared-key",
+    // 刻意不填 NODE_URL，验证自动从被访问地址回传自己
+    AUTH_LIMITER: createLimiter(50),
+  };
+  const envChild = {
+    DB: dbChild,
+    MAIL_DOMAIN_1: "child-mail.org",
+    ACCESS_KEY: "child-key",
+    CLUSTER_KEY: "shared-key",
+    NODE_URL: "child-node.org", // 不带 https://
+    HUB_URL: "seed-node.org/", // 不带 https:// 且带尾部斜杠
+    AUTH_LIMITER: createLimiter(50),
+  };
+
+  const bareFetch = async (url, init = {}) => {
+    const origin = new URL(url).origin;
+    if (origin === "https://seed-node.org")
+      return worker.fetch(new Request(url, init), envSeed);
+    if (origin === "https://child-node.org")
+      return worker.fetch(new Request(url, init), envChild);
+    throw new TypeError("unexpected origin: " + origin);
+  };
+  envSeed.__fetch = bareFetch;
+  envChild.__fetch = bareFetch;
+
+  const connRes = await worker.fetch(
+    authReq("https://child-node.org/api/connect", "child-key"),
+    envChild,
+  );
+  assert.equal(connRes.status, 200);
+  const connBody = await connRes.json();
+  assert.equal(connBody.ok, true);
+
+  const sSeed = await (
+    await worker.fetch(authReq("https://seed-node.org/api/status", "seed-key"), envSeed)
+  ).json();
+  const sChild = await (
+    await worker.fetch(authReq("https://child-node.org/api/status", "child-key"), envChild)
+  ).json();
+  assert.deepEqual([...sSeed.domains].sort(), ["child-mail.org", "seed-mail.org"]);
+  assert.deepEqual([...sChild.domains].sort(), ["child-mail.org", "seed-mail.org"]);
+
+  // 安全防护不退化：内网 IP、localhost、纯单词、http 协议、javascript 协议仍全部拦截
+  for (const bad of ["127.0.0.1", "localhost", "not-a-domain", "http://evil.org", "javascript:alert(1)"]) {
+    const badRes = await worker.fetch(
+      authReq("https://child-node.org/api/connect", "child-key"),
+      { ...envChild, HUB_URL: bad },
+    );
+    assert.equal(badRes.status, 503, `should reject ${bad}`);
+  }
+});

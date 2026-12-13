@@ -12,10 +12,10 @@ ACCESS_KEY=""
 # ── 分布式多账号扩容配置（单账号使用时以下全部留空即可） ──────────
 # 集群接入暗号（所有账号配成相同字符串，保存为 Secret）
 # CLUSTER_KEY=""
-# 当前账号自己的 Worker 地址（推荐填 *.workers.dev，末尾不加 /；种子账号和副账号均填）
-# NODE_URL="https://tempmail.xxx.workers.dev"
-# 仅第 2、3、N 个账号填写：统一指向第 1 个种子账号的 NODE_URL（种子账号留空即可，所有账号会自动扩散互控）
-# HUB_URL="https://tempmail.seed.workers.dev"
+# 当前账号自己的域名或 Worker 地址（写纯域名或 https:// 均可；种子账号留空时也会自动使用被访问地址）
+# NODE_URL="tempmail.xxx.workers.dev"
+# 仅第 2、3、N 个账号填写：统一指向第 1 个种子账号的域名或 Worker 地址（写纯域名或 https:// 均可，种子账号留空）
+# HUB_URL="tempmail.seed.workers.dev"
 
 # ── 高级可选项 ────────────────────────────────────────────────────
 # SAVE_IMAGES="0"        # 默认关闭正文内嵌图片入库以节省 D1 写入额度，设为 1 开启
