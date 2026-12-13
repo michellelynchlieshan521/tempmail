@@ -1,22 +1,24 @@
 # 临时邮箱 API（Agent & 程序调用手册）
 
-本接口支持**单站点多域名**与**多账号分布式集群**。无论集群内有几个账号，你只需**任意一个节点的网站 URL + 该节点的访问密钥**即可读写全部可用域名的邮件；若当前入口不可达，直接切换到任意备用节点的 URL 和对应密钥即可。
+本接口支持**单站点多域名**与**多账号分布式集群**。无论集群内有几个账号，你只需**任意一个节点的实际网站 URL（`<BASE_URL>`）+ 该节点的访问密钥（`<ACCESS_KEY>`）**即可读写全部可用域名的邮件；若当前入口不可达，切换至任意备用节点的网址与密钥即可。
 
-- 无需预先创建邮箱：从 `GET /api/status` 拿到 `domains` 后，任选一个域名拼上随机前缀（如 `task8x2k@example.com`）即可收信。
-- 所有时间戳均为 **Unix 毫秒**；邮件默认保留 24 小时，**仅收不发**。
-- 本手册可通过 `GET /llms.txt` 直接读取，适合直接交给 AI Agent 使用。
+> **动态自适应手册**：直接访问已部署站点的 `GET <BASE_URL>/llms.txt`，服务端会自动根据当前访问的实际域名与环境变量动态填充入口地址与限额参数（无需人工改写）。
+
+- **切勿写死域名或端口**：调用前先请求 `GET <BASE_URL>/api/status` 读取实时 `domains`、`serverTime`、`retentionMs` 与 `limits`。
+- 无需预先创建邮箱：从 `domains` 任选一个域名拼接随机前缀（`<PREFIX>@<DOMAIN>`）即可收信；仅收不发。
+- 所有时间戳均为 **Unix 毫秒**。
 
 ---
 
 ## 1. 认证方式
 
-除 `/api/connect` 可无感触发心跳外，所有接口必须携带以下请求头（**切勿把密钥放进 URL 参数**）：
+除 `/api/connect` 可触发子节点保活外，所有接口必须携带以下请求头（**切勿把密钥放进 URL 参数**）：
 
 ```http
 Authorization: Bearer <ACCESS_KEY>
 ```
 
-> 安全限流：连续输入错误密钥将触发防爆破限流并返回 `429`，请遵守响应头 `Retry-After`（秒）。
+> 安全限流：连续输入错误密钥会触发防爆破限流并返回 `429`，请遵守响应头 `Retry-After`（秒）。
 
 ---
 
@@ -24,12 +26,12 @@ Authorization: Bearer <ACCESS_KEY>
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `GET /api/status` | 验证密钥并返回全集群可用域名列表 `domains`、首选域名 `domain`、服务端毫秒时间 `serverTime`、保留期 `retentionMs` 与 `limits` |
+| `GET /api/status` | 验证密钥并返回全集群实时可用 `domains`、首选 `domain`、服务端毫秒时间 `serverTime`、`retentionMs` 与 `limits` |
 | `GET /api/messages` | 查询邮件列表（按收到时间倒序）；传入 `address` 或 `domain` 时**自动直达归属节点**，不传则并发汇总全部节点 |
-| `GET /api/messages/{id}` | 读取单封邮件详情（增加 `text`、`html`、`links`、`images`、`omittedImages`）；跨节点 `id` 形如 `n_xxxx~uuid`，**原样 URL 编码后传入即可** |
+| `GET /api/messages/{id}` | 读取单封邮件详情（增加 `text`、`html`、`links`、`images`、`omittedImages`）；跨节点 `id`（形如 `n_xxxx~uuid`）**原样 URL 编码后传入即可** |
 | `GET /api/messages/{id}/images/{imageId}` | 带相同 `Authorization` 头读取内嵌图片二进制（需服务端开启 `SAVE_IMAGES=1`） |
-| `DELETE /api/messages/{id}` | 删除指定邮件与关联图片，成功返回 **`204 No Content`**（无响应体）；跨节点邮件会自动转发至归属节点删除 |
-| `GET /api/connect` | 运维接口：仅用于子节点刚改完环境变量后手动触发一次立即向总控报到，日常收信无需调用 |
+| `DELETE /api/messages/{id}` | 删除指定邮件与关联图片，成功返回 **`204 No Content`**（无响应体）；跨节点邮件自动转发至归属节点删除 |
+| `GET /api/connect` | 运维接口：仅用于子节点修改环境变量后手动触发一次立即上报，日常收信无需调用 |
 
 ---
 
@@ -39,43 +41,43 @@ Authorization: Bearer <ACCESS_KEY>
 
 | 参数 | 必填 | 含义与建议 |
 | --- | --- | --- |
-| `address` | **Agent 强烈建议** | 完整收件地址（忽略大小写），例如 `task7@example.com`。直达单个归属节点，最快且最省额度 |
+| `address` | **Agent 强烈建议** | 完整收件地址（忽略大小写，域名必须来自 `/api/status` 的 `domains`）。自动直达单个归属节点，最快最省额度 |
 | `domain` | 否 | 筛选单个可用域名下的全部邮件，直达归属节点（不可与不同域名的 `address` 同时传） |
 | `since` | 否 | 仅返回 `receivedAt >= since` 的邮件（Unix 毫秒时间戳，取自发信前的 `serverTime`） |
-| `q` | 否 | 关键词搜索（匹配收件人、发件人、主题、验证码、正文），最长 200 字、最多 6 个空格分词 |
+| `q` | 否 | 关键词搜索（收件人、发件人、主题、验证码、正文），最长 200 字、最多 6 个空格分词 |
 | `limit` | 否 | 每页条数，`1`～`100`，默认 `30` |
 | `cursor` | 否 | 分页游标，原样传回上次响应里的 `nextCursor` 读取更早一页 |
 
-### `GET /api/status` 响应示例
+### `GET /api/status` 响应结构（具体数值随实例实际配置动态返回）
 
 ```json
 {
-  "domain": "a.example.com",
-  "domains": ["a.example.com", "b.example.com", "c.example.net"],
+  "domain": "<FIRST_DOMAIN>",
+  "domains": ["<DOMAIN_1>", "<DOMAIN_2>"],
   "serverTime": 1794750000000,
   "retentionMs": 86400000,
   "limits": {
     "maxRawBytes": 2097152,
-    "maxMessages": 10000,
+    "maxMessages": "<CONFIGURED_MAX_MESSAGES>",
     "saveImages": false
   }
 }
 ```
 
-### `GET /api/messages` 响应示例
+### `GET /api/messages` 响应结构
 
 ```json
 {
   "messages": [
     {
-      "id": "n_1a2b3c4d~ccf80d8a-2a93-4753-a4ec-4b404b29d1c5",
-      "domain": "c.example.net",
-      "address": "task7@c.example.net",
-      "from": "security@service.com",
-      "fromName": "Service",
-      "subject": "Your verification code",
+      "id": "<MESSAGE_ID>",
+      "domain": "<DOMAIN>",
+      "address": "<PREFIX>@<DOMAIN>",
+      "from": "<SENDER_ADDRESS>",
+      "fromName": "<SENDER_NAME>",
+      "subject": "<SUBJECT>",
       "code": "482619",
-      "preview": "Your verification code is 482619.",
+      "preview": "<PREVIEW_TEXT>",
       "status": "received",
       "receivedAt": 1794750001000,
       "expiresAt": 1794836401000
@@ -83,34 +85,32 @@ Authorization: Bearer <ACCESS_KEY>
   ],
   "nextCursor": null,
   "serverTime": 1794750002000,
-  "degradedDomains": ["offline.example.org"]
+  "degradedDomains": ["<OFFLINE_DOMAIN_IF_ANY>"]
 }
 ```
 
-> **关于 `degradedDomains`**：仅当全域名并发查询且个别子节点离线/超时时才会出现该字段，响应仍正常返回其余在线节点的邮件。Agent 挑选收件域名时应避开 `degradedDomains` 中的域名。
+> **关于 `degradedDomains`**：仅当全域名并发查询且个别子节点离线/超时时才会出现该字段，响应仍正常返回其余在线节点的邮件。Agent 选收件域名时应避开其中列出的域名。
 
 ### `GET /api/messages/{id}` 附加字段
 
-除列表字段外，额外返回：
-
 - `text`：纯文本正文
 - `html`：原始 HTML 正文
-- `links`：已提取的常见验证/确认链接数组，形如 `[{"url": "https://...", "text": "Verify email"}]`
-- `images`：已保存的内嵌图片列表，每项含 `id`、`contentId`、`contentType`、`size`、`url`
+- `links`：已提取的验证/确认链接数组，形如 `[{"url": "https://...", "text": "Verify"}]`
+- `images`：已保存的内嵌图片列表（`id`、`contentId`、`contentType`、`size`、`url`）
 - `omittedImages`：未保存的内嵌图片数量
 
 ---
 
 ## 4. Agent 自动收验证码标准流程
 
-1. **拿域名与时间**：调 `GET /api/status`，读取 `domains` 与 `serverTime`。
-2. **生成一次性地址**：从 `domains` 选一个域名，拼上 8～12 位小写字母数字前缀（如 `ag8k2m9p@a.example.com`），并记下 `since = serverTime`。
-3. **触发目标网站发信**：把该地址填进注册/登录表单并发送验证邮件。
-4. **精准轮询**：调 `GET /api/messages?address=<完整地址>&since=<since>&limit=5`，建议间隔 `3s → 5s → 10s` 退避，总超时 `120s`。
+1. **动态拿域名与时间**：调 `GET <BASE_URL>/api/status`，读取实时 `domains` 与 `serverTime`。
+2. **生成一次性地址**：从 `domains` 任选一个域名，拼接 8～12 位小写字母数字前缀，并记录 `since = serverTime`。
+3. **触发目标网站发信**：填入该地址发送验证邮件。
+4. **精准轮询**：调 `GET <BASE_URL>/api/messages?address=<URL编码完整地址>&since=<since>&limit=5`，建议间隔 `3s → 5s → 10s` 退避，总超时 `120s`。
 5. **提取结果**：
-   - 若只需数字/字母验证码，优先直接取 `messages[0].code`（无需额外请求详情接口）。
-   - 若需点击验证链接或读取完整内容，再调 `GET /api/messages/<encodeURIComponent(id)>`，直接读 `links` 或 `text`。
-6. **用完清理**：确认验证成功后，调用 `DELETE /api/messages/<encodeURIComponent(id)>` 清理临时邮件。
+   - 仅需验证码时，直接取 `messages[0].code`（无需额外请求详情）。
+   - 需要验证链接或完整正文时，调 `GET <BASE_URL>/api/messages/<encodeURIComponent(id)>`，读取 `links` 或 `text`。
+6. **用完清理**：验证成功后调 `DELETE <BASE_URL>/api/messages/<encodeURIComponent(id)>` 清理临时邮件。
 
 ---
 
@@ -120,28 +120,28 @@ Authorization: Bearer <ACCESS_KEY>
 
 | HTTP 状态码 | 含义 | Agent 建议动作 |
 | --- | --- | --- |
-| `400` | 请求参数或域名不合法（不在 `domains` 内） | 重新调 `/api/status` 核对可用域名与参数，勿盲目重试 |
+| `400` | 请求参数或域名不合法（不在当前 `domains` 内） | 重新调 `/api/status` 核对可用域名与参数，勿盲目重试 |
 | `401` | `ACCESS_KEY` 缺失或错误 | 停止重试并提示人工检查密钥 |
-| `404` | 邮件不存在、已删除或已超过 24h 过期 | 停止读取该 `id` |
+| `404` | 邮件不存在、已删除或已过期 | 停止读取该 `id` |
 | `429` | 触发限流 | 等待 `Retry-After` 秒后再重试 |
 | `502` / `503` / `504` | 目标子节点暂时不可达或超时 | 退避重试 2～3 次；如仍失败可换 `domains` 中另一域名重发 |
 
 ---
 
-## 6. 开箱即用代码示例
+## 6. 开箱即用代码示例（全部从环境变量与 `/api/status` 动态获取）
 
-### cURL（终端 Agent 直接执行）
+### cURL
 
 ```sh
-BASE="https://your-mail-domain.example.com"
-KEY="YOUR_ACCESS_KEY"
+BASE="<BASE_URL>"
+KEY="<ACCESS_KEY>"
 
-# 1. 获取可用域名与服务端时间戳
+# 1. 获取实时可用域名与服务端时间戳（毫秒）
 curl -sS -H "Authorization: Bearer $KEY" "$BASE/api/status"
 
-# 2. 按完整地址轮询最新邮件（替换 address 与 since）
+# 2. 按完整地址轮询最新邮件（替换 <PREFIX>、<DOMAIN>、<SERVER_TIME>）
 curl -sS -H "Authorization: Bearer $KEY" \
-  "$BASE/api/messages?address=task123%40a.example.com&since=1794750000000&limit=5"
+  "$BASE/api/messages?address=<PREFIX>%40<DOMAIN>&since=<SERVER_TIME>&limit=5"
 
 # 3. 读取完整详情与提取出的 links（跨节点 id 原样传入）
 curl -sS -H "Authorization: Bearer $KEY" \
@@ -152,7 +152,7 @@ curl -sS -X DELETE -H "Authorization: Bearer $KEY" \
   "$BASE/api/messages/<MESSAGE_ID>"
 ```
 
-### Node.js（完整轮询 + 提取验证码/链接 + 清理）
+### Node.js（零写死域名，自动轮询 + 清理）
 
 ```js
 const BASE = process.env.MAIL_URL.replace(/\/+$/, '');

@@ -517,6 +517,7 @@
       polling:false,pollTimer:0,expiryTimer:0,retryAt:0,retryTimer:0,
       listController:null,readerController:null,connectController:null,
       selectedId:'',detail:null,deleteTarget:null,remoteImages:false,loading:false,
+      retentionMs:86400000,limits:null,
       notifiedDegradedKey:'',notifiedOffline:false
     };
     let alertRetryAction=null;
@@ -729,6 +730,8 @@
 
     function applyDomains(status){
       const list=Array.isArray(status.domains)?status.domains:(status.domain?[status.domain]:[]);
+      if(Number.isFinite(status.retentionMs)&&status.retentionMs>0)state.retentionMs=status.retentionMs;
+      if(status.limits&&typeof status.limits==='object')state.limits=status.limits;
       const next=list.map(d=>String(d).toLowerCase()).filter(Boolean);
       const changed=next.join(',')!==state.domains.join(',');
       state.domains=next;
@@ -878,7 +881,8 @@
     function buildAgentPrompt(){
       const origin=location.origin;
       const domains=state.domains.length?state.domains.join(', '):'（通过 /api/status 获取）';
-      const sample=state.genDomain||'example.com';
+      const sample=state.genDomain||'<DOMAIN>';
+      const retentionHours=Math.max(1,Math.round((state.retentionMs||86400000)/3600000));
       return [
         '# 临时邮箱 API 使用说明（供 Agent 直接调用）',
         '',
@@ -886,10 +890,10 @@
         '- 完整文档：'+origin+'/llms.txt',
         '- 鉴权请求头：Authorization: Bearer <ACCESS_KEY>（密钥勿放进 URL）',
         '- 当前可用域名：'+domains,
-        '- 无需预建邮箱：从 domains 任选域名拼接随机前缀（如 task123@'+sample+'）即可收信，保留 24 小时。',
+        '- 无需预建邮箱：从 /api/status 的 domains 任选域名拼接随机前缀（如 task123@'+sample+'）即可收信，保留约 '+retentionHours+' 小时。',
         '',
         '## 标准取验证码流程',
-        '1. GET '+origin+'/api/status → 获取 domains 与 serverTime（Unix 毫秒）。',
+        '1. GET '+origin+'/api/status → 获取实时 domains 与 serverTime（Unix 毫秒）。',
         '2. 触发目标网站发信前，记住完整邮箱 address 与 since=serverTime。',
         '3. 轮询 GET '+origin+'/api/messages?address=<完整邮箱>&since=<serverTime>&limit=5（建议间隔 3s→10s，上限 120s）。',
         '   - 优先直接读取 messages[0].code（已自动提取验证码）。',
@@ -909,7 +913,7 @@
       $('apiLlmsLink').textContent=origin+'/llms.txt';
       $('apiLlmsLink').href=origin+'/llms.txt';
       $('apiDomains').textContent=state.domains.length?state.domains.join(', '):'（暂无）';
-      const sample=state.genDomain||'example.com';
+      const sample=state.genDomain||'<DOMAIN>';
       const addr='task@'+sample;
       $('apiExample').textContent=[
         '# 1. 获取可用域名与服务端时间（毫秒）',

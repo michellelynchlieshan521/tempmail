@@ -686,6 +686,20 @@ test("纯总控模式（HUB_MODE=1）、前端脚本语法检查与验证码提�
 
   const apiDoc = await readFile(new URL("../API.md", import.meta.url), "utf8");
   assert.ok(apiDoc.includes("/api/status") && apiDoc.includes("degradedDomains") && apiDoc.includes("/llms.txt"));
+  assert.ok(!apiDoc.includes("example.com") && !apiDoc.includes("127.0.0.1") && !apiDoc.includes("8789"));
+  assert.ok(!html.includes("example.com") && !html.includes("127.0.0.1") && !html.includes("8789"));
+
+  // 动态 /llms.txt 按实际访问域名与环境变量实时生成，无写死地址/端口/假域名，且不访问数据库
+  const llmsRes = await worker.fetch(
+    new Request("https://mail.my-real-site.org/llms.txt"),
+    { MAX_MESSAGES: "25000", SAVE_IMAGES: "1" },
+  );
+  assert.equal(llmsRes.status, 200);
+  const llmsBody = await llmsRes.text();
+  assert.ok(llmsBody.includes("https://mail.my-real-site.org"));
+  assert.ok(llmsBody.includes("maxMessages=25000"));
+  assert.ok(llmsBody.includes("saveImages=true"));
+  assert.ok(!llmsBody.includes("example.com") && !llmsBody.includes("127.0.0.1") && !llmsBody.includes("8789"));
 
   assert.equal(extractCode("登录确认", "您的验证码是 654321，5分钟内有效。"), "654321");
 });
