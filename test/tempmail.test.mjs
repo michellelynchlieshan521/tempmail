@@ -218,14 +218,27 @@ test("v1 老库无损迁移：清除旧触发器与冗余索引，回填 domain 
   assert.equal(row.address, "legacy@old.com");
 });
 
-test("多域名收件、SAVE_IMAGES 开关与超量自动淘汰", async () => {
+test("多域名收件（支持 MAIL_DOMAIN_* 单域名变量与逗号写法）、SAVE_IMAGES 开关与超量自动淘汰", async () => {
   const db = createD1();
   const env = {
     DB: db,
-    MAIL_DOMAINS: "a.com, b.com; c.com",
+    MAIL_DOMAIN: "a.com",
+    MAIL_DOMAIN_1: "b.com",
+    MAIL_DOMAIN_2: "c.com",
+    MAIL_DOMAIN_10: "d.com",
+    MAIL_DOMAIN_EMPTY: "   ",
     ACCESS_KEY: "secret-1",
     AUTH_LIMITER: createLimiter(5),
   };
+
+  // 验证单域名变量按自然数字顺序识别（a.com, b.com, c.com, d.com）
+  const st = await (
+    await worker.fetch(
+      authReq("https://b.com/api/status", "secret-1"),
+      env,
+    )
+  ).json();
+  assert.deepEqual(st.domains, ["a.com", "b.com", "c.com", "d.com"]);
 
   const m1 = makeRawEmail({
     to: "u1@a.com",

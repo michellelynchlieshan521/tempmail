@@ -663,12 +663,17 @@
       }catch{toast('未能复制，请手动选择复制。');}
     }
 
+    function preferredDomain(domains){
+      const host=location.hostname.toLowerCase();
+      return domains.find(d=>host===d||host.endsWith('.'+d))||domains[0]||'';
+    }
+
     function applyDomains(status){
       const list=Array.isArray(status.domains)?status.domains:(status.domain?[status.domain]:[]);
       const next=list.map(d=>String(d).toLowerCase()).filter(Boolean);
       const changed=next.join(',')!==state.domains.join(',');
       state.domains=next;
-      if(!state.domains.includes(state.genDomain))state.genDomain=state.domains[0]||'';
+      if(!state.domains.includes(state.genDomain))state.genDomain=preferredDomain(state.domains);
       if(!state.genPrefix&&state.genDomain)state.genPrefix=randomPrefix();
       if(state.scope.type==='domain'&&!state.domains.includes(state.scope.domain))state.scope={type:'all'};
       if(state.scope.type==='address'&&!state.domains.includes(state.scope.address.split('@')[1]))state.scope={type:'all'};

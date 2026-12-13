@@ -1,5 +1,11 @@
-# 接收临时邮件的域名列表，多个域名用逗号分隔（不带 https://），例如 a.com,b.com,c.com
-MAIL_DOMAINS=""
+# 接收临时邮件的域名配置（两种写法任选其一，也可混用，不带 https://）：
+# 写法 1（推荐，一个变量填一个域名，任意 MAIL_DOMAIN_* 命名均自动识别）：
+MAIL_DOMAIN=""
+# MAIL_DOMAIN_1=""
+# MAIL_DOMAIN_2=""
+# MAIL_DOMAIN_3=""
+# 写法 2（逗号合并）：
+# MAIL_DOMAINS="a.com,b.com,c.com"
 # 访问密钥（登录网页和 API），不含空格；部署时保存为 Secret
 ACCESS_KEY=""
 

@@ -19,11 +19,11 @@
 
    | 配置 | 必填 | 内容 |
    | --- | --- | --- |
-   | `MAIL_DOMAINS` | 是 | 收件域名，多个用逗号分隔，如 `a.com,b.com,c.com`（兼容旧 `MAIL_DOMAIN`） |
+   | `MAIL_DOMAIN` / `MAIL_DOMAIN_1` / `MAIL_DOMAIN_2` … | 是 | 收件域名，支持**每个变量单独填一个域名**（任意 `MAIL_DOMAIN_*` 命名自动按顺序识别，也兼容用 `MAIL_DOMAINS` 逗号合并），不带 `https://` |
    | `ACCESS_KEY` | 是 | 访问密钥（不含空格），保存为 **Secret** |
 
 3. 将当前账号下每个收件域名的 **Email Routing → Catch-all → Send to a Worker** 全部指向该 Worker。
-4. 打开网址输入 `ACCESS_KEY` 即可使用（建议在 **设置 → 域和路由** 绑定自定义访问域名）。
+4. 可在 **设置 → 域和路由 → 添加 → 自定义域** 将每个域名（如 `a.com`、`b.com` 或 `mail.a.com`）都绑定为访问首页——用哪个域名打开网页，就自动默认生成该域名的临时邮箱，同时仍可在一个页面查看和切换全部域名。
 
 ---
 
@@ -33,7 +33,7 @@
 
 1. 将本仓库最新 `main` 推送或重新绑定到原 Worker（**设置 → 构建 → Git 存储库**，确认生产分支为 `main`、部署命令为 `npx wrangler deploy`）。
 2. 升级上线后，首次访问或收信时会自动完成无损表结构迁移（清理旧触发器与冗余索引、给旧邮件回填 `domain` 字段），**无需手动执行 SQL**；旧变量 `MAIL_DOMAIN` 与 `ACCESS_KEY` 自动保留兼容。
-3. 如需扩展多域名或接入副账号，在 **设置 → 变量与机密** 中新增 `MAIL_DOMAINS`（逗号分隔全部域名）和 `CLUSTER_KEY`（Secret），再为新增的域名开启 Catch-all 指向原 Worker 即可。
+3. 如需扩展多域名或接入副账号，在 **设置 → 变量与机密** 中直接新增 `MAIL_DOMAIN_1`、`MAIL_DOMAIN_2`…（每个变量填一个域名）和 `CLUSTER_KEY`（Secret），再为新增的域名开启 Catch-all 指向原 Worker 即可。
 
 ---
 

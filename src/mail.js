@@ -30,19 +30,26 @@ export function normalizeDomain(value) {
 }
 
 export function localDomains(env) {
-  const raw = [env.MAIL_DOMAINS, env.MAIL_DOMAIN]
-    .filter((item) => typeof item === "string" && item.trim())
-    .join(",");
-  if (!raw) return [];
+  const extraKeys = Object.keys(env || {})
+    .filter((key) => /^MAIL_DOMAIN_[A-Z0-9_]+$/i.test(key))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }));
+  const sources = [
+    env?.MAIL_DOMAIN,
+    env?.MAIL_DOMAINS,
+    ...extraKeys.map((key) => env[key]),
+  ].filter((item) => typeof item === "string" && item.trim());
+  if (!sources.length) return [];
   const list = [];
   const seen = new Set();
-  for (const part of raw.split(/[\s,;]+/)) {
-    if (!part) continue;
-    const domain = normalizeDomain(part);
-    if (!domain) throw new Error("MAIL_DOMAIN_NOT_CONFIGURED");
-    if (!seen.has(domain)) {
-      seen.add(domain);
-      list.push(domain);
+  for (const raw of sources) {
+    for (const part of raw.split(/[\s,;]+/)) {
+      if (!part) continue;
+      const domain = normalizeDomain(part);
+      if (!domain) throw new Error("MAIL_DOMAIN_NOT_CONFIGURED");
+      if (!seen.has(domain)) {
+        seen.add(domain);
+        list.push(domain);
+      }
     }
   }
   return list;
